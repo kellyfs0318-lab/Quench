@@ -50,6 +50,14 @@ The installable debug APK is generated at `android/app/build/outputs/apk/debug/a
 
 The APK stores hydration data in the Android app's local WebView storage. It does not synchronize data with the website or other devices. Android background reminders are scheduled separately by native WorkManager; the in-app reminder dialog and selected preview sound remain active while Quench is open.
 
+## Native Android Google sign-in
+
+The Android APK uses the Android Credential Manager Google ID flow. It does not open Google Identity Services inside the Android WebView. The existing web/PWA deployment continues to use Google Identity Services. Both paths return a Google ID token that is checked by the same issuer, audience, expiry, nonce, and RSA signature validation before the account is stored locally.
+
+Register an **Android** OAuth 2.0 client in the same Google Cloud project as the existing Web client, using package `com.senaganlex.quench` and the signing-certificate SHA-1. For the current locally generated debug APK, the SHA-1 is `AB:52:06:E4:48:B7:27:87:39:34:E0:A9:5C:19:15:26:2B:50:02:70`. A separately signed release APK needs its own release certificate SHA-1 registered as another Android OAuth client. Keep the existing Web application client ID as the Credential Manager `serverClientId`.
+
+Google Cloud Console → APIs & Services → Credentials → Create Credentials → OAuth client ID → Android. Enter the package and SHA-1 above. The Android client is a separate OAuth credential; do not replace or delete the existing Web client.
+
 ## Android background hydration reminders
 
 Android reminders are scheduled with a self-rescheduling chain of native WorkManager one-time jobs, not a JavaScript timer. After each due check, the worker queues the next interval. The operating system can run the worker after the WebView is backgrounded or the activity process is recreated, and WorkManager persists its work across device restarts. Reminder preferences (enabled state, 60/90/120-minute interval, local active hours, and last foreground reminder time) are synchronized to native storage. Disabling reminders cancels the unique scheduled work chain.

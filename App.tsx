@@ -9,6 +9,13 @@ type HydrationReminderPlugin = {
 
 const HydrationReminder = registerPlugin<HydrationReminderPlugin>('HydrationReminder')
 
+type GoogleAuthPlugin = {
+  signIn: (options: { serverClientId: string; nonce: string }) => Promise<{ credential: string }>
+  signOut: () => Promise<void>
+}
+
+const NativeGoogleAuth = registerPlugin<GoogleAuthPlugin>('GoogleAuth')
+
 // Google OAuth client IDs are public application identifiers, not client secrets.
 // Keep the known production client available to static GitHub Pages and Android builds.
 const DEFAULT_GOOGLE_CLIENT_ID = '914665042649-ri99af1gonhs0frhr987umko2pfj761l.apps.googleusercontent.com'
@@ -727,6 +734,9 @@ function App() {
 
   const signOutFromGoogle = () => {
     window.google?.accounts.id.disableAutoSelect()
+    if (Capacitor.getPlatform() === 'android') {
+      void NativeGoogleAuth.signOut().catch((error: unknown) => console.warn('Native Google sign-out could not clear credential state.', error))
+    }
     setGoogleAccount(null)
     setNotice('Signed out of Google. Your hydration data remains on this device.')
   }
@@ -899,9 +909,33 @@ function GoogleSignInButton({ clientId, onCredential, compact = false }: { clien
   const onCredentialRef = useRef(onCredential)
   const [loadError, setLoadError] = useState(false)
   const [loading, setLoading] = useState(Boolean(clientId))
+  const [nativeError, setNativeError] = useState('')
+  const [nativeBusy, setNativeBusy] = useState(false)
+  const isNativeAndroid = Capacitor.getPlatform() === 'android'
   onCredentialRef.current = onCredential
 
+  const signInNatively = async () => {
+    if (!clientId || nativeBusy) return
+    setNativeBusy(true)
+    setNativeError('')
+    try {
+      const nonceBytes = crypto.getRandomValues(new Uint8Array(32))
+      const nonce = Array.from(nonceBytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
+      const response = await NativeGoogleAuth.signIn({ serverClientId: clientId, nonce })
+      await onCredentialRef.current({ credential: response.credential, nonce })
+    } catch (error) {
+      console.error('Native Google sign-in failed.', error)
+      setNativeError(error instanceof Error ? error.message : 'Google sign-in could not be completed. Please try again.')
+    } finally {
+      setNativeBusy(false)
+    }
+  }
+
   useEffect(() => {
+    if (isNativeAndroid) {
+      setLoading(false)
+      return
+    }
     if (!clientId || !buttonRef.current) return
     let cancelled = false
     const container = buttonRef.current
@@ -957,7 +991,18 @@ function GoogleSignInButton({ clientId, onCredential, compact = false }: { clien
     return () => {
       cancelled = true
     }
-  }, [clientId, compact])
+  }, [clientId, compact, isNativeAndroid])
+
+  if (isNativeAndroid) {
+    return (
+      <div className={`google-signin ${compact ? 'google-signin-compact' : ''}`}>
+        <button className="button button-outline native-google-signin" type="button" onClick={() => void signInNatively()} disabled={!clientId || nativeBusy}>
+          <span aria-hidden="true">G</span> {nativeBusy ? 'Connecting to Google…' : 'Sign in with Google'}
+        </button>
+        {nativeError && <p className="google-signin-message" role="alert">{nativeError}</p>}
+      </div>
+    )
+  }
 
   return (
     <div className={`google-signin ${compact ? 'google-signin-compact' : ''}`}>

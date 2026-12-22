@@ -66,3 +66,20 @@ test('Google OAuth client configuration is embedded in static builds without a l
   assert.match(bundle, /914665042649-ri99af1gonhs0frhr987umko2pfj761l\.apps\.googleusercontent\.com/)
   assert.match(bundle, /Google Identity Services|accounts\.google\.com\/gsi\/client/)
 })
+
+
+test('Android Google sign-in uses Credential Manager instead of opening the GIS WebView flow', async () => {
+  const activity = await readFile(path.join(root, 'android/app/src/main/java/com/senaganlex/quench/MainActivity.java'), 'utf8')
+  const plugin = await readFile(path.join(root, 'android/app/src/main/java/com/senaganlex/quench/auth/GoogleAuthPlugin.java'), 'utf8')
+  const app = await readFile(path.join(root, 'App.tsx'), 'utf8')
+  const gradle = await readFile(path.join(root, 'android/app/build.gradle'), 'utf8')
+  assert.match(activity, /registerPlugin\(GoogleAuthPlugin\.class\)/)
+  assert.match(plugin, /GetGoogleIdOption/)
+  assert.match(plugin, /setServerClientId\(serverClientId\)/)
+  assert.match(plugin, /setNonce\(nonce\)/)
+  assert.match(plugin, /GoogleIdTokenCredential\.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL/)
+  assert.match(app, /Capacitor\.getPlatform\(\) === 'android'/)
+  assert.match(app, /NativeGoogleAuth\.signIn/)
+  assert.match(gradle, /androidx\.credentials:credentials:/)
+  assert.match(gradle, /com\.google\.android\.libraries\.identity\.googleid:googleid:/)
+})
