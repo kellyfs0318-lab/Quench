@@ -98,6 +98,35 @@ try {
   const desktopNavigation = await page.locator('.sidebar .navigation > .nav-item > span:nth-child(2)').allTextContents()
   assert.deepEqual(desktopNavigation.map((label) => label.trim()),
     ['Home', 'Log water', 'Reminders', 'History', 'Settings'])
+  await page.setViewportSize({ width: 1920, height: 1080 })
+  const wideDesktopShell = await page.evaluate(() => {
+    const shell = document.querySelector('.app-shell')
+    const sidebar = shell.querySelector(':scope > .sidebar')
+    const shellBounds = shell.getBoundingClientRect()
+    const sidebarBounds = sidebar.getBoundingClientRect()
+    return {
+      shellLeft: Math.round(shellBounds.left),
+      shellRight: Math.round(shellBounds.right),
+      shellWidth: Math.round(shellBounds.width),
+      shellMaxWidth: getComputedStyle(shell).maxWidth,
+      shellMarginLeft: getComputedStyle(shell).marginLeft,
+      viewportWidth: window.innerWidth,
+      sidebarLeft: Math.round(sidebarBounds.left),
+      sidebarTop: Math.round(sidebarBounds.top),
+      sidebarHeight: Math.round(sidebarBounds.height),
+      viewportHeight: window.innerHeight,
+    }
+  })
+  assert.equal(wideDesktopShell.shellLeft, 0, 'desktop application shell must start at the viewport edge')
+  assert.equal(wideDesktopShell.shellRight, wideDesktopShell.viewportWidth, 'desktop application shell must fill the viewport width')
+  assert.equal(wideDesktopShell.shellWidth, wideDesktopShell.viewportWidth, 'desktop application shell must not be constrained by a max-width')
+  assert.equal(wideDesktopShell.shellMaxWidth, 'none', 'desktop application shell must have no max-width constraint')
+  assert.equal(wideDesktopShell.shellMarginLeft, '0px', 'desktop application shell must not be centered with auto margins')
+  assert.equal(wideDesktopShell.sidebarLeft, 0, 'desktop sidebar must be flush with the left viewport edge')
+  assert.equal(wideDesktopShell.sidebarTop, 0, 'desktop sidebar must start at the top viewport edge')
+  assert.equal(wideDesktopShell.sidebarHeight, wideDesktopShell.viewportHeight, 'desktop sidebar must fill the viewport height')
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  console.log('PASS full-bleed desktop sidebar with viewport-aligned edges at 1920px')
   await page.setViewportSize({ width: 390, height: 844 })
   const mobileShellLayout = await page.evaluate(() => ({
     sidebarDisplay: getComputedStyle(document.querySelector('.app-shell > .sidebar')).display,
