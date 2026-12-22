@@ -1,0 +1,19 @@
+{
+  "id": "./",
+  "name": "Quench — Hydration Tracker",
+  "short_name": "Quench",
+  "description": "A calm, personal hydration tracker.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#eff7f1",
+  "theme_color": "#e9f6f5",
+  "icons": [
+    {
+      "src": "./quench-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

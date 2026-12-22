@@ -10,10 +10,10 @@ type ReminderSound = 'off' | 'chime' | 'waterdrop' | 'bell'
 type QuickAmounts = number[]
 type InstallPromptEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }> }
 type GoogleAccount = { name: string; email: string; picture?: string }
-type GoogleCredentialResponse = { credential: string }
+type GoogleCredentialResponse = { credential: string; nonce?: string }
 
 type GoogleIdentityApi = {
-  initialize: (options: { client_id: string; callback: (response: GoogleCredentialResponse) => void }) => void
+  initialize: (options: { client_id: string; nonce: string; callback: (response: GoogleCredentialResponse) => void }) => void
   renderButton: (element: HTMLElement, options: { theme: 'outline'; size: 'large'; text: 'signin_with'; shape: 'pill'; width: number }) => void
   disableAutoSelect: () => void
 }
@@ -25,7 +25,6 @@ declare global {
 }
 
 const dayKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
-const todayKey = () => dayKey(new Date())
 const formatTime = (date: Date) => date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 const defaultProfile: Profile = { name: '', goal: 2000, age: 0, sex: '', weight: 0, activity: '' }
 const defaultQuickAmounts = [150, 250, 350, 500]
@@ -38,10 +37,148 @@ const reminderSounds: { value: ReminderSound; label: string }[] = [
 
 function readStored<T>(key: string, fallback: T): T {
   try {
-    const value = localStorage.getItem(key)
+    const value = window.localStorage.getItem(key)
     return value ? (JSON.parse(value) as T) : fallback
   } catch {
     return fallback
+  }
+}
+
+function writeStored(key: string, value: unknown): boolean {
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value))
+    return true
+  } catch (error) {
+    console.warn(`Quench could not save \"${key}\" to this device.`, error)
+    return false
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function normalizeProfile(value: unknown): Profile {
+  if (!isRecord(value)) return defaultProfile
+  const goal = Number(value.goal)
+  const age = Number(value.age)
+  const weight = Number(value.weight)
+  return {
+    name: typeof value.name === 'string' ? value.name.slice(0, 80) : '',
+    goal: Number.isFinite(goal) ? Math.max(250, Math.min(Math.round(goal), 20000)) : defaultProfile.goal,
+    age: Number.isFinite(age) && age >= 1 && age <= 120 ? Math.round(age) : 0,
+    sex: typeof value.sex === 'string' && ['female', 'male', 'other'].includes(value.sex) ? value.sex : '',
+    weight: Number.isFinite(weight) && weight >= 1 && weight <= 500 ? weight : 0,
+    activity: typeof value.activity === 'string' && ['low', 'moderate', 'high'].includes(value.activity) ? value.activity : '',
+  }
+}
+
+function normalizeLogs(value: unknown): Record<string, DayLog> {
+  if (!isRecord(value)) return {}
+  const normalized: Record<string, DayLog> = {}
+  for (const [date, rawDay] of Object.entries(value)) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !isRecord(rawDay) || !Array.isArray(rawDay.entries)) continue
+    const entries = rawDay.entries.filter((entry): entry is Entry =>
+      isRecord(entry) && typeof entry.id === 'string' && entry.id.length > 0
+      && typeof entry.amount === 'number' && Number.isFinite(entry.amount) && entry.amount > 0 && typeof entry.time === 'string',
+    ).map((entry) => ({ id: entry.id, amount: Number(entry.amount), time: entry.time.slice(0, 40) }))
+    const total = entries.reduce((sum, entry) => sum + entry.amount, 0)
+    normalized[date] = { total, entries }
+  }
+  return normalized
+}
+
+function normalizeReminders(value: unknown): ReminderSettings {
+  if (!isRecord(value)) return { enabled: false, interval: 60, start: '09:00', end: '21:00', hoursPreset: 'custom' }
+  const interval = Number(value.interval)
+  const validTime = (time: unknown): time is string => typeof time === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)
+  return {
+    enabled: value.enabled === true,
+    interval: Number.isFinite(interval) ? Math.max(15, Math.min(Math.round(interval), 240)) : 60,
+    start: validTime(value.start) ? value.start : '09:00',
+    end: validTime(value.end) ? value.end : '21:00',
+    hoursPreset: isReminderHoursPreset(value.hoursPreset) ? value.hoursPreset : 'custom',
+  }
+}
+
+function normalizeGoogleAccount(value: unknown): GoogleAccount | null {
+  if (!isRecord(value) || typeof value.name !== 'string' || typeof value.email !== 'string') return null
+  return {
+    name: value.name.slice(0, 120), email: value.email.slice(0, 254),
+    ...(typeof value.picture === 'string' && /^https:\/\//.test(value.picture) ? { picture: value.picture } : {}),
+  }
+}
+
+
+function decodeBase64Url(value: string): Uint8Array {
+  const normalized = value.replace(/-/g, '+').replace(/_/g, '/')
+  const padded = normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '=')
+  return Uint8Array.from(atob(padded), (character) => character.charCodeAt(0))
+}
+
+async function verifyGoogleCredential(token: string, clientId: string, expectedNonce: string): Promise<{
+  name?: string
+  email: string
+  picture?: string
+}> {
+  const parts = token.split('.')
+  if (parts.length !== 3) throw new Error('Google returned an invalid sign-in credential.')
+
+  const header = JSON.parse(new TextDecoder().decode(decodeBase64Url(parts[0]))) as { alg?: unknown; kid?: unknown }
+  const claims = JSON.parse(new TextDecoder().decode(decodeBase64Url(parts[1]))) as {
+    iss?: unknown
+    aud?: unknown
+    azp?: unknown
+    exp?: unknown
+    iat?: unknown
+    nonce?: unknown
+    sub?: unknown
+    email?: unknown
+    email_verified?: unknown
+    name?: unknown
+    picture?: unknown
+  }
+  if (header.alg !== 'RS256' || typeof header.kid !== 'string') {
+    throw new Error('Google returned an unsupported sign-in credential.')
+  }
+
+  const keysResponse = await fetch('https://www.googleapis.com/oauth2/v3/certs', { cache: 'no-cache' })
+  if (!keysResponse.ok) throw new Error('Google sign-in verification is temporarily unavailable.')
+  const keySet = await keysResponse.json() as { keys?: JsonWebKey[] }
+  const matchingKey = keySet.keys?.find((key) => (key as JsonWebKey & { kid?: string }).kid === header.kid)
+  if (!matchingKey) throw new Error('Google sign-in verification key was not found. Please try again.')
+
+  const publicKey = await crypto.subtle.importKey(
+    'jwk',
+    matchingKey,
+    { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
+    false,
+    ['verify'],
+  )
+  const signedContent = new TextEncoder().encode(`${parts[0]}.${parts[1]}`)
+  const signature = decodeBase64Url(parts[2])
+  const signatureValid = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', publicKey, signature, signedContent)
+  if (!signatureValid) throw new Error('Google sign-in credential signature is invalid.')
+
+  const now = Math.floor(Date.now() / 1000)
+  const issuerValid = claims.iss === 'https://accounts.google.com' || claims.iss === 'accounts.google.com'
+  const audienceValid = claims.aud === clientId && (!claims.azp || claims.azp === clientId)
+  if (!issuerValid || !audienceValid || typeof claims.exp !== 'number' || claims.exp <= now
+    || typeof claims.iat !== 'number' || claims.iat > now + 300
+    || typeof claims.sub !== 'string' || !claims.sub
+    || claims.nonce !== expectedNonce) {
+    throw new Error('Google sign-in credential is expired or does not match this sign-in request.')
+  }
+
+  const emailVerified = claims.email_verified === true || claims.email_verified === 'true'
+  if (typeof claims.email !== 'string' || !claims.email || !emailVerified) {
+    throw new Error('Google did not return a verified email address.')
+  }
+
+  return {
+    email: claims.email,
+    ...(typeof claims.name === 'string' && claims.name ? { name: claims.name } : {}),
+    ...(typeof claims.picture === 'string' && /^https:\/\//.test(claims.picture) ? { picture: claims.picture } : {}),
   }
 }
 
@@ -50,19 +187,10 @@ function isReminderHoursPreset(value: unknown): value is ReminderHoursPreset {
 }
 
 function App() {
-  const [profile, setProfile] = useState<Profile>(() => ({ ...defaultProfile, ...readStored<Partial<Profile>>('droplet-profile', {}) }))
-  const [googleAccount, setGoogleAccount] = useState<GoogleAccount | null>(() => readStored('droplet-google-account', null))
-  const [logs, setLogs] = useState<Record<string, DayLog>>(() => readStored('droplet-logs', {}))
-  const [reminders, setReminders] = useState<ReminderSettings>(() => {
-    const stored = readStored<Partial<ReminderSettings>>('droplet-reminders', {})
-    return {
-      enabled: stored.enabled ?? false,
-      interval: stored.interval ?? 60,
-      start: stored.start ?? '09:00',
-      end: stored.end ?? '21:00',
-      hoursPreset: isReminderHoursPreset(stored.hoursPreset) ? stored.hoursPreset : 'custom',
-    }
-  })
+  const [profile, setProfile] = useState<Profile>(() => normalizeProfile(readStored('droplet-profile', defaultProfile)))
+  const [googleAccount, setGoogleAccount] = useState<GoogleAccount | null>(() => normalizeGoogleAccount(readStored('droplet-google-account', null)))
+  const [logs, setLogs] = useState<Record<string, DayLog>>(() => normalizeLogs(readStored('droplet-logs', {})))
+  const [reminders, setReminders] = useState<ReminderSettings>(() => normalizeReminders(readStored('droplet-reminders', {})))
   const [reminderSound, setReminderSound] = useState<ReminderSound>(() => {
     const stored = readStored<ReminderSound>('droplet-reminder-sound', 'chime')
     return reminderSounds.some((sound) => sound.value === stored) ? stored : 'chime'
@@ -76,6 +204,7 @@ function App() {
   const [screen, setScreen] = useState<Screen>(() =>
     new URLSearchParams(window.location.search).get('screen') === 'intake' ? 'intake' : 'home',
   )
+  const [currentDate, setCurrentDate] = useState(() => new Date())
   const [customAmount, setCustomAmount] = useState('')
   const [notice, setNotice] = useState('')
   const [reminderOpen, setReminderOpen] = useState(false)
@@ -87,21 +216,39 @@ function App() {
   const reminderOpenRef = useRef(false)
   const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim()
   const storedLastReminderAt = readStored<number>('droplet-last-reminder', Date.now())
-  const lastReminderAt = useRef(Number.isFinite(storedLastReminderAt) ? storedLastReminderAt : Date.now())
-  const today = todayKey()
+  const lastReminderAt = useRef(Number.isFinite(storedLastReminderAt) && storedLastReminderAt > 0 ? storedLastReminderAt : Date.now())
+  const today = dayKey(currentDate)
   const todayLog = logs[today] ?? { total: 0, entries: [] }
   const remaining = Math.max(profile.goal - todayLog.total, 0)
   const progress = Math.min(Math.round((todayLog.total / Math.max(profile.goal, 1)) * 100), 100)
 
-  useEffect(() => localStorage.setItem('droplet-profile', JSON.stringify(profile)), [profile])
+  useEffect(() => { writeStored('droplet-profile', profile) }, [profile])
   useEffect(() => {
-    if (googleAccount) localStorage.setItem('droplet-google-account', JSON.stringify(googleAccount))
-    else localStorage.removeItem('droplet-google-account')
+    try {
+      if (googleAccount) writeStored('droplet-google-account', googleAccount)
+      else window.localStorage.removeItem('droplet-google-account')
+    } catch (error) {
+      console.warn('Quench could not update the saved Google profile.', error)
+    }
   }, [googleAccount])
-  useEffect(() => localStorage.setItem('droplet-logs', JSON.stringify(logs)), [logs])
-  useEffect(() => localStorage.setItem('droplet-reminders', JSON.stringify(reminders)), [reminders])
-  useEffect(() => localStorage.setItem('droplet-reminder-sound', JSON.stringify(reminderSound)), [reminderSound])
-  useEffect(() => localStorage.setItem('droplet-quick-amounts', JSON.stringify(quickAmounts)), [quickAmounts])
+  useEffect(() => { writeStored('droplet-logs', logs) }, [logs])
+  useEffect(() => { writeStored('droplet-reminders', reminders) }, [reminders])
+  useEffect(() => { writeStored('droplet-reminder-sound', reminderSound) }, [reminderSound])
+  useEffect(() => { writeStored('droplet-quick-amounts', quickAmounts) }, [quickAmounts])
+
+  useEffect(() => {
+    const refreshDate = () => setCurrentDate(new Date())
+    const timer = window.setInterval(refreshDate, 30_000)
+    window.addEventListener('focus', refreshDate)
+    window.addEventListener('pageshow', refreshDate)
+    document.addEventListener('visibilitychange', refreshDate)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('focus', refreshDate)
+      window.removeEventListener('pageshow', refreshDate)
+      document.removeEventListener('visibilitychange', refreshDate)
+    }
+  }, [])
   useEffect(() => {
     if (!notice) return
     const timer = window.setTimeout(() => setNotice(''), 2600)
@@ -189,8 +336,8 @@ function App() {
 
     try {
       if ('serviceWorker' in navigator) {
-        const registration = await navigator.serviceWorker.ready
-        if (registration.active) {
+        const registration = await navigator.serviceWorker.getRegistration()
+        if (registration?.active) {
           registration.active.postMessage({ type: 'SHOW_HYDRATION_REMINDER' })
           return
         }
@@ -212,14 +359,18 @@ function App() {
       event.preventDefault()
       setInstallPrompt(event as InstallPromptEvent)
     }
+    const handleAppInstalled = () => setInstallPrompt(null)
     window.addEventListener('beforeinstallprompt', handleInstallPrompt)
-    window.addEventListener('appinstalled', () => setInstallPrompt(null))
+    window.addEventListener('appinstalled', handleAppInstalled)
     if ('serviceWorker' in navigator && window.isSecureContext) {
-      navigator.serviceWorker.register(`${import.meta.env.BASE_URL}service-worker.js`).catch((error: unknown) => {
+      navigator.serviceWorker.register(`${import.meta.env.BASE_URL}service-worker.js`, { updateViaCache: 'none' }).catch((error: unknown) => {
         console.error('The app could not register its offline service worker.', error)
       })
     }
-    return () => window.removeEventListener('beforeinstallprompt', handleInstallPrompt)
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handleInstallPrompt)
+      window.removeEventListener('appinstalled', handleAppInstalled)
+    }
   }, [])
 
   useEffect(() => {
@@ -236,7 +387,9 @@ function App() {
       if (Date.now() - lastReminderAt.current < reminders.interval * 60_000) return
       if (reminderOpenRef.current) return
       lastReminderAt.current = Date.now()
-      localStorage.setItem('droplet-last-reminder', String(lastReminderAt.current))
+      try { window.localStorage.setItem('droplet-last-reminder', String(lastReminderAt.current)) } catch (error) {
+        console.warn('Quench could not persist the reminder timestamp.', error)
+      }
       reminderOpenRef.current = true
       playReminderSound()
       setReminderOpen(true)
@@ -323,24 +476,27 @@ function App() {
     })
   }
 
-  const handleGoogleCredential = (response: GoogleCredentialResponse) => {
+  const handleGoogleCredential = async (response: GoogleCredentialResponse) => {
+    if (!googleClientId) {
+      setNotice('Google sign-in is not configured for this app.')
+      return
+    }
+
     try {
-      const payload = response.credential.split('.')[1]
-      if (!payload) throw new Error('Google returned an invalid sign-in response.')
-      const normalizedPayload = payload.replace(/-/g, '+').replace(/_/g, '/')
-      const paddedPayload = normalizedPayload.padEnd(Math.ceil(normalizedPayload.length / 4) * 4, '=')
-      const bytes = Uint8Array.from(atob(paddedPayload), (character) => character.charCodeAt(0))
-      const claims = JSON.parse(new TextDecoder().decode(bytes)) as { name?: unknown; email?: unknown; picture?: unknown }
-      if (typeof claims.email !== 'string' || !claims.email) throw new Error('Google did not provide an email address.')
+      if (typeof response.credential !== 'string' || !response.credential.trim() || !response.nonce) {
+        throw new Error('Google returned an incomplete sign-in response. Please try again.')
+      }
+      const verifiedIdentity = await verifyGoogleCredential(response.credential, googleClientId, response.nonce)
       const account: GoogleAccount = {
-        name: typeof claims.name === 'string' && claims.name ? claims.name : claims.email.split('@')[0],
-        email: claims.email,
-        ...(typeof claims.picture === 'string' ? { picture: claims.picture } : {}),
+        name: verifiedIdentity.name ?? verifiedIdentity.email.split('@')[0],
+        email: verifiedIdentity.email,
+        ...(verifiedIdentity.picture ? { picture: verifiedIdentity.picture } : {}),
       }
       setGoogleAccount(account)
       setProfile((current) => current.name ? current : { ...current, name: account.name })
-      setNotice(`Signed in as ${account.email}`)
+      setNotice(`Google account verified: ${account.email}`)
     } catch (error) {
+      console.error('Google identity verification failed.', error)
       setNotice(error instanceof Error ? error.message : 'Google sign-in failed. Please try again.')
     }
   }
@@ -356,17 +512,25 @@ function App() {
       setReminders((current) => ({ ...current, enabled: false }))
       return
     }
-    if ('Notification' in window && Notification.permission === 'default') {
-      try {
-        await Notification.requestPermission()
-      } catch (error) {
-        console.error('Notification permission could not be requested.', error)
+    let notificationPermission: NotificationPermission | 'unsupported' = 'unsupported'
+    if ('Notification' in window) {
+      notificationPermission = Notification.permission
+      if (notificationPermission === 'default') {
+        try {
+          notificationPermission = await Notification.requestPermission()
+        } catch (error) {
+          console.warn('Notification permission could not be requested.', error)
+        }
       }
     }
     lastReminderAt.current = Date.now()
-    localStorage.setItem('droplet-last-reminder', String(lastReminderAt.current))
+    try { window.localStorage.setItem('droplet-last-reminder', String(lastReminderAt.current)) } catch (error) {
+      console.warn('Quench could not persist the reminder timestamp.', error)
+    }
     setReminders((current) => ({ ...current, enabled: true }))
-    setNotice('Hydration reminders are on')
+    setNotice(notificationPermission === 'granted'
+      ? 'Hydration reminders are on'
+      : 'In-app reminders are on. Allow notifications for alerts outside the app.')
   }
 
   const sharePage = async () => {
@@ -515,9 +679,12 @@ function GoogleSignInButton({ clientId, onCredential, compact = false }: { clien
         showLoadError()
         return
       }
+      const nonceBytes = crypto.getRandomValues(new Uint8Array(32))
+      const nonce = Array.from(nonceBytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
       identity.initialize({
         client_id: clientId,
-        callback: (response) => onCredentialRef.current(response),
+        nonce,
+        callback: (response) => onCredentialRef.current({ ...response, nonce }),
       })
       identity.renderButton(container, {
         theme: 'outline',
@@ -757,11 +924,28 @@ function SettingsScreen({ profile, onChange, reminders, quickAmounts, onQuickAmo
   onInstall: () => void
   onSave: () => void
 }) {
+  const [goalDraft, setGoalDraft] = useState(String(profile.goal))
+  const [quickAmountDrafts, setQuickAmountDrafts] = useState(() => quickAmounts.map(String))
+
+  useEffect(() => setGoalDraft(String(profile.goal)), [profile.goal])
+  useEffect(() => setQuickAmountDrafts(quickAmounts.map(String)), [quickAmounts])
+
   const update = (key: keyof Profile, value: string | number) => onChange({ ...profile, [key]: value })
-  const updateQuickAmount = (index: number, value: string) => {
-    const amount = Number(value)
-    if (!Number.isInteger(amount) || amount < 1 || amount > 5000) return
-    onQuickAmountsChange(quickAmounts.map((current, currentIndex) => currentIndex === index ? amount : current))
+  const commitGoal = () => {
+    const goal = Number(goalDraft)
+    if (goalDraft.trim() && Number.isFinite(goal) && goal >= 250 && goal <= 20000) {
+      update('goal', Math.round(goal))
+      setGoalDraft(String(Math.round(goal)))
+    } else setGoalDraft(String(profile.goal))
+  }
+  const commitQuickAmount = (index: number) => {
+    const rawAmount = quickAmountDrafts[index] ?? ''
+    const amount = Number(rawAmount)
+    if (rawAmount.trim() && Number.isInteger(amount) && amount >= 1 && amount <= 5000) {
+      const nextAmounts = quickAmounts.map((current, currentIndex) => currentIndex === index ? amount : current)
+      onQuickAmountsChange(nextAmounts)
+      setQuickAmountDrafts(nextAmounts.map(String))
+    } else setQuickAmountDrafts(quickAmounts.map(String))
   }
   const activeHours = reminders.hoursPreset === 'anytime'
     ? 'any time'
@@ -778,12 +962,12 @@ function SettingsScreen({ profile, onChange, reminders, quickAmounts, onQuickAmo
         <label className="setting-row"><span><strong>Sex</strong><small>Optional profile detail</small></span><select aria-label="Sex" value={profile.sex} onChange={(event) => update('sex', event.target.value)}><option value="">Prefer not to say</option><option value="female">Female</option><option value="male">Male</option><option value="other">Other</option></select></label>
         <label className="setting-row"><span><strong>Weight</strong><small>In kilograms (optional)</small></span><input aria-label="Weight in kilograms" type="number" min="1" max="500" step="0.1" value={profile.weight || ''} onChange={(event) => update('weight', Number(event.target.value))} /></label>
         <label className="setting-row"><span><strong>Activity level</strong><small>Optional profile detail</small></span><select aria-label="Activity level" value={profile.activity} onChange={(event) => update('activity', event.target.value)}><option value="">Choose activity</option><option value="low">Mostly sitting</option><option value="moderate">Moderately active</option><option value="high">Very active</option></select></label>
-        <label className="setting-row"><span><strong>Daily water goal</strong><small>Target amount each day</small></span><span className="setting-number"><input aria-label="Daily water goal in milliliters" type="number" min="250" max="20000" step="250" value={profile.goal} onChange={(event) => update('goal', Math.max(250, Math.min(Number(event.target.value) || 250, 20000)))} /><small>ml</small></span></label>
+        <label className="setting-row"><span><strong>Daily water goal</strong><small>Target amount each day</small></span><span className="setting-number"><input aria-label="Daily water goal in milliliters" type="number" min="250" max="20000" step="250" value={goalDraft} onChange={(event) => setGoalDraft(event.target.value)} onBlur={commitGoal} /><small>ml</small></span></label>
         <button className="button button-primary settings-save" type="submit">Save preferences</button>
       </form>
       <div className="settings-side">
         <article className="surface-card settings-card"><p className="eyebrow">QUICK-ADD AMOUNTS</p><h2>Your usual pour</h2><p className="section-copy">Set the amounts for your quick-add buttons. These are saved on this device.</p>
-          {quickAmounts.map((amount, index) => <label className="setting-row" key={index}><span><strong>Button {index + 1}</strong><small>Amount in milliliters</small></span><span className="setting-number"><input aria-label={`Quick-add button ${index + 1} amount in milliliters`} type="number" min="1" max="5000" step="1" value={amount} onChange={(event) => updateQuickAmount(index, event.target.value)} required /><small>ml</small></span></label>)}
+          {quickAmounts.map((amount, index) => <label className="setting-row" key={index}><span><strong>Button {index + 1}</strong><small>Amount in milliliters</small></span><span className="setting-number"><input aria-label={`Quick-add button ${index + 1} amount in milliliters`} type="number" min="1" max="5000" step="1" value={quickAmountDrafts[index] ?? String(amount)} onChange={(event) => setQuickAmountDrafts((current) => current.map((value, currentIndex) => currentIndex === index ? event.target.value : value))} onBlur={() => commitQuickAmount(index)} required /><small>ml</small></span></label>)}
           <div className="settings-footnote"><span className="tiny-spark">✳</span><span>Changes update your Home and Log water buttons right away.</span></div>
         </article>
         <article className="surface-card settings-card"><p className="eyebrow">REMINDER SCHEDULE</p><h2>Your daily flow</h2><p className="section-copy">{reminders.enabled ? 'Reminders are on' : 'Reminders are currently off'} · every {reminders.interval} minutes, {activeHours}</p><p className="section-copy">Schedules follow your phone’s local clock. Change them in Reminder settings.</p></article>
