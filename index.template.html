@@ -669,6 +669,28 @@
       }
     }
   </style>
+<style id="quench-desktop-navigation-layout-fixes">
+  /* Keep the desktop navigation visible while the longer screens scroll. */
+  @media (min-width: 781px) {
+    .app-shell > .sidebar {
+      position: sticky;
+      top: 0;
+      align-self: start;
+      height: 100vh;
+      height: 100dvh;
+      min-height: 100vh;
+      max-height: 100vh;
+      max-height: 100dvh;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      scrollbar-width: thin;
+    }
+    /* The brand already appears in the desktop sidebar. */
+    .main-column > .topbar > .mobile-brand {
+      display: none !important;
+    }
+  }
+</style>
 </head>
   <body>
     <div id="root"></div>

@@ -68,6 +68,12 @@ try {
   assert.deepEqual(desktopNavigation.map((label) => label.trim()),
     ['Home', 'Log water', 'Reminders', 'History', 'Settings'])
   await page.setViewportSize({ width: 390, height: 844 })
+  const mobileShellLayout = await page.evaluate(() => ({
+    sidebarDisplay: getComputedStyle(document.querySelector('.app-shell > .sidebar')).display,
+    mobileBrandDisplay: getComputedStyle(document.querySelector('.main-column > .topbar > .mobile-brand')).display,
+  }))
+  assert.equal(mobileShellLayout.sidebarDisplay, 'none')
+  assert.equal(mobileShellLayout.mobileBrandDisplay, 'flex', 'mobile topbar should retain its brand and menu trigger')
   const mobileNavigation = await page.locator('.mobile-nav .navigation > .nav-item > span:nth-child(2)').allTextContents()
   assert.deepEqual(mobileNavigation.map((label) => label.trim()),
     ['Home', 'Log water', 'Reminders', 'History'])
@@ -97,6 +103,16 @@ try {
   await page.getByRole('button', { name: 'Open navigation menu' }).click()
   await page.locator('.mobile-drawer .nav-item').filter({ hasText: 'Settings' }).click()
   await page.setViewportSize({ width: 1440, height: 1000 })
+  const desktopShellLayout = await page.evaluate(() => ({
+    sidebarPosition: getComputedStyle(document.querySelector('.app-shell > .sidebar')).position,
+    desktopMobileBrand: getComputedStyle(document.querySelector('.main-column > .topbar > .mobile-brand')).display,
+  }))
+  assert.equal(desktopShellLayout.sidebarPosition, 'sticky', 'desktop sidebar should remain visible while long screens scroll')
+  assert.equal(desktopShellLayout.desktopMobileBrand, 'none', 'desktop topbar must not duplicate the sidebar brand')
+  await page.evaluate(() => window.scrollTo(0, 420))
+  const stickySidebarTop = await page.locator('.app-shell > .sidebar').evaluate((element) => Math.round(element.getBoundingClientRect().top))
+  assert.equal(stickySidebarTop, 0, 'desktop sidebar should stay pinned to the viewport during scrolling')
+  await page.evaluate(() => window.scrollTo(0, 0))
   const controlHeights = await page.locator('.profile-settings .quench-select-trigger').first().evaluate((element) => ({
     height: Math.round(element.getBoundingClientRect().height),
     radius: getComputedStyle(element).borderRadius,
