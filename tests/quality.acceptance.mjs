@@ -5,8 +5,8 @@ import { chromium } from 'playwright'
 import axe from 'axe-core'
 
 const externalBaseUrl = process.env.QUENCH_BASE_URL
-const baseUrl = externalBaseUrl || 'http://127.0.0.1:4181/Quench/'
-const server = externalBaseUrl ? null : spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--host', '127.0.0.1', '--port', '4181', '--strictPort'], {
+const baseUrl = externalBaseUrl || 'http://127.0.0.1:4199/Quench/'
+const server = externalBaseUrl ? null : spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--host', '127.0.0.1', '--port', '4199', '--strictPort'], {
   cwd: process.cwd(),
   stdio: 'ignore',
 })
@@ -207,10 +207,20 @@ try {
       return rect.width > 0 && rect.height > 0 && (rect.width < 40 || rect.height < 40)
     }).map((element) => ({ label: element.getAttribute('aria-label') || element.textContent?.trim(), width: Math.round(element.getBoundingClientRect().width), height: Math.round(element.getBoundingClientRect().height) })) )
   assert.deepEqual(touchTargets, [], `interactive controls should meet touch target sizing: ${JSON.stringify(touchTargets)}`)
-  const onboardingContext = await browser.newContext({ viewport: { width: 390, height: 844 } })
+  const onboardingContext = await browser.newContext({ viewport: { width: 320, height: 568 } })
   const onboardingPage = await onboardingContext.newPage()
   await onboardingPage.goto(baseUrl, { waitUntil: 'domcontentloaded' })
   await onboardingPage.getByRole('heading', { name: /Make room/ }).waitFor()
+  const welcomeLayout = await onboardingPage.locator('.welcome-page').evaluate((element) => ({
+    clientHeight: element.clientHeight,
+    scrollHeight: element.scrollHeight,
+    overflowY: getComputedStyle(element).overflowY,
+  }))
+  assert.equal(welcomeLayout.overflowY, 'auto')
+  assert.ok(welcomeLayout.scrollHeight > welcomeLayout.clientHeight,
+    `short mobile onboarding should remain scrollable: ${JSON.stringify(welcomeLayout)}`)
+  await onboardingPage.locator('.welcome-page').evaluate((element) => { element.scrollTop = element.scrollHeight })
+  await onboardingPage.getByRole('button', { name: /Start my day/ }).waitFor({ state: 'visible' })
   await onboardingPage.getByRole('combobox', { name: 'Sex' }).click()
   await onboardingPage.getByRole('option', { name: 'Female' }).click()
   await onboardingPage.getByRole('combobox', { name: 'Activity level' }).click()
@@ -252,6 +262,48 @@ try {
     }
   }
   console.log(`PASS ${viewportChecks} screen/viewport combinations from 320px to 1440px without horizontal overflow`)
+
+  const mobileDockWidths = [320, 360, 390, 420, 560, 768, 780]
+  let mobileDockChecks = 0
+  for (const screen of screens) {
+    for (const width of mobileDockWidths) {
+      await page.setViewportSize({ width, height: 844 })
+      if (screen === 'Settings') {
+        await page.getByRole('button', { name: 'Open navigation menu' }).click()
+        await page.locator('.mobile-drawer .nav-item').filter({ hasText: screen }).click()
+      } else {
+        await page.locator('.mobile-nav .nav-item').filter({ hasText: screen }).click()
+      }
+      const dockLayout = await page.evaluate(() => {
+        const main = document.querySelector('.main-column')
+        const dock = document.querySelector('.mobile-nav')
+        const mainRect = main.getBoundingClientRect()
+        const dockRect = dock.getBoundingClientRect()
+        return {
+          mainBottom: mainRect.bottom,
+          dockTop: dockRect.top,
+          dockBottom: dockRect.bottom,
+          viewportHeight: window.innerHeight,
+          dockPosition: getComputedStyle(dock).position,
+          documentHeight: document.documentElement.scrollHeight,
+          bodyHeight: document.body.scrollHeight,
+          mainScrollHeight: main.scrollHeight,
+          mainClientHeight: main.clientHeight,
+        }
+      })
+      assert.notEqual(dockLayout.dockPosition, 'fixed',
+        `${screen} at ${width}px should keep navigation in normal layout flow: ${JSON.stringify(dockLayout)}`)
+      assert.ok(dockLayout.mainBottom <= dockLayout.dockTop + 1,
+        `${screen} at ${width}px must not place content behind mobile navigation: ${JSON.stringify(dockLayout)}`)
+      assert.ok(dockLayout.dockBottom <= dockLayout.viewportHeight + 1,
+        `mobile navigation must remain inside the viewport: ${JSON.stringify(dockLayout)}`)
+      assert.ok(dockLayout.documentHeight <= dockLayout.viewportHeight + 1
+        && dockLayout.bodyHeight <= dockLayout.viewportHeight + 1,
+        `mobile page scrolling must stay inside the content region: ${JSON.stringify(dockLayout)}`)
+      mobileDockChecks += 1
+    }
+  }
+  console.log(`PASS ${mobileDockChecks} mobile screen/navigation layout checks with no content overlap`)
 
   await page.setViewportSize({ width: 1440, height: 1000 })
   await page.locator('.sidebar .nav-item').filter({ hasText: 'Home' }).first().click()
