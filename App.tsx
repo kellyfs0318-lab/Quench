@@ -1,5 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { Capacitor } from '@capacitor/core'
+import { Capacitor, registerPlugin } from '@capacitor/core'
+
+type HydrationReminderPlugin = {
+  checkNotificationPermission: () => Promise<{ granted: boolean; enabled: boolean }>
+  requestNotificationPermission: () => Promise<{ granted: boolean; enabled: boolean }>
+  configure: (settings: { enabled: boolean; interval: number; start: string; end: string; lastReminderAt: number }) => Promise<{ enabled: boolean; interval: number }>
+}
+
+const HydrationReminder = registerPlugin<HydrationReminderPlugin>('HydrationReminder')
 
 type Screen = 'home' | 'intake' | 'reminders' | 'history' | 'settings'
 type Entry = { id: string; amount: number; time: string }
@@ -332,6 +340,9 @@ function App() {
   const [currentDate, setCurrentDate] = useState(() => new Date())
   const [customAmount, setCustomAmount] = useState('')
   const [notice, setNotice] = useState('')
+  const [notificationPermission, setNotificationPermission] = useState<NotificationPermission | 'unsupported'>(() =>
+    Capacitor.getPlatform() === 'android' ? 'default' : 'Notification' in window ? Notification.permission : 'unsupported',
+  )
   const [reminderOpen, setReminderOpen] = useState(false)
   const [reminderAmount, setReminderAmount] = useState('250')
   const [drawerOpen, setDrawerOpen] = useState(false)
@@ -399,7 +410,40 @@ function App() {
   }, [googleAccount])
   useEffect(() => { writeStored('droplet-logs', logs) }, [logs])
   useEffect(() => { writeStored('droplet-reminders', reminders) }, [reminders])
+  useEffect(() => {
+    if (Capacitor.getPlatform() !== 'android') return
+    void HydrationReminder.configure({
+      enabled: reminders.enabled,
+      interval: reminders.interval,
+      start: reminders.start,
+      end: reminders.end,
+      lastReminderAt: lastReminderAt.current,
+    }).catch((error: unknown) => {
+      console.error('Quench could not synchronize its Android background reminder schedule.', error)
+      setNotice('Android background reminders could not be scheduled. Reopen Quench and try again.')
+    })
+  }, [reminders])
   useEffect(() => { writeStored('droplet-reminder-sound', reminderSound) }, [reminderSound])
+  useEffect(() => {
+    const refreshPermission = () => {
+      if (Capacitor.getPlatform() === 'android') {
+        void HydrationReminder.checkNotificationPermission()
+          .then((permission) => setNotificationPermission(permission.enabled ? 'granted' : 'denied'))
+          .catch((error: unknown) => console.warn('Quench could not check Android notification permission.', error))
+      } else if ('Notification' in window) {
+        setNotificationPermission(Notification.permission)
+      }
+    }
+    refreshPermission()
+    window.addEventListener('focus', refreshPermission)
+    window.addEventListener('pageshow', refreshPermission)
+    document.addEventListener('visibilitychange', refreshPermission)
+    return () => {
+      window.removeEventListener('focus', refreshPermission)
+      window.removeEventListener('pageshow', refreshPermission)
+      document.removeEventListener('visibilitychange', refreshPermission)
+    }
+  }, [])
   useEffect(() => { writeStored('droplet-quick-amounts', quickAmounts) }, [quickAmounts])
 
   useEffect(() => {
@@ -498,6 +542,7 @@ function App() {
   }
 
   const showReminderNotification = async () => {
+    if (Capacitor.isNativePlatform()) return
     if (!('Notification' in window) || Notification.permission !== 'granted') return
 
     try {
@@ -555,6 +600,15 @@ function App() {
       lastReminderAt.current = Date.now()
       try { window.localStorage.setItem('droplet-last-reminder', String(lastReminderAt.current)) } catch (error) {
         console.warn('Quench could not persist the reminder timestamp.', error)
+      }
+      if (Capacitor.getPlatform() === 'android') {
+        void HydrationReminder.configure({
+          enabled: reminders.enabled,
+          interval: reminders.interval,
+          start: reminders.start,
+          end: reminders.end,
+          lastReminderAt: lastReminderAt.current,
+        }).catch((error: unknown) => console.warn('Could not synchronize the last reminder with Android.', error))
       }
       reminderOpenRef.current = true
       playReminderSound()
@@ -679,11 +733,22 @@ function App() {
       return
     }
     let notificationPermission: NotificationPermission | 'unsupported' = 'unsupported'
-    if ('Notification' in window) {
+    if (Capacitor.getPlatform() === 'android') {
+      try {
+        let permission = await HydrationReminder.checkNotificationPermission()
+        if (!permission.enabled) permission = await HydrationReminder.requestNotificationPermission()
+        notificationPermission = permission.enabled ? 'granted' : 'denied'
+        setNotificationPermission(notificationPermission)
+      } catch (error) {
+        console.warn('Android notification permission could not be requested.', error)
+        notificationPermission = 'denied'
+      }
+    } else if ('Notification' in window) {
       notificationPermission = Notification.permission
       if (notificationPermission === 'default') {
         try {
           notificationPermission = await Notification.requestPermission()
+          setNotificationPermission(notificationPermission)
         } catch (error) {
           console.warn('Notification permission could not be requested.', error)
         }
@@ -695,8 +760,8 @@ function App() {
     }
     setReminders((current) => ({ ...current, enabled: true }))
     setNotice(notificationPermission === 'granted'
-      ? 'Hydration reminders are on'
-      : 'In-app reminders are on. Allow notifications for alerts outside the app.')
+      ? (Capacitor.getPlatform() === 'android' ? 'Hydration reminders are on, including background alerts' : 'Hydration reminders are on')
+      : 'In-app reminders are on. Allow notifications in device settings for alerts outside the app.')
   }
 
   const sharePage = async () => {
@@ -810,7 +875,7 @@ function App() {
         <main className="page-content">
           {screen === 'home' && <HomeScreen name={profile.name} goal={profile.goal} total={todayLog.total} remaining={remaining} progress={progress} entries={todayLog.entries} quickAmounts={quickAmounts} onAdd={addWater} onNavigate={navigate} />}
           {screen === 'intake' && <IntakeScreen total={todayLog.total} goal={profile.goal} entries={todayLog.entries} quickAmounts={quickAmounts} customAmount={customAmount} onCustomAmount={setCustomAmount} onAdd={addWater} onUpdateEntry={updateWaterEntry} onRemoveEntry={removeWaterEntry} />}
-          {screen === 'reminders' && <ReminderScreen settings={reminders} onChange={setReminders} onToggle={setReminderEnabled} sound={reminderSound} onSoundChange={setReminderSound} onPreviewSound={playReminderSound} />}
+          {screen === 'reminders' && <ReminderScreen settings={reminders} onChange={setReminders} onToggle={setReminderEnabled} sound={reminderSound} onSoundChange={setReminderSound} onPreviewSound={playReminderSound} permission={notificationPermission} />}
           {screen === 'history' && <HistoryScreen logs={logs} goal={profile.goal} />}
           {screen === 'settings' && <SettingsScreen profile={profile} onChange={setProfile} reminders={reminders} quickAmounts={quickAmounts} onQuickAmountsChange={setQuickAmounts} installAvailable={Boolean(installPrompt)} onInstall={installApp} onSave={() => setNotice('Your preferences are saved on this device')} />}
         </main>
@@ -1027,15 +1092,15 @@ function IntakeScreen({ total, goal, entries, quickAmounts, customAmount, onCust
   </>
 }
 
-function ReminderScreen({ settings, onChange, onToggle, sound, onSoundChange, onPreviewSound }: {
+function ReminderScreen({ settings, onChange, onToggle, sound, onSoundChange, onPreviewSound, permission }: {
   settings: ReminderSettings
   onChange: (settings: ReminderSettings) => void
   onToggle: () => void
   sound: ReminderSound
   onSoundChange: (sound: ReminderSound) => void
   onPreviewSound: () => void
+  permission: NotificationPermission | 'unsupported'
 }) {
-  const permission = 'Notification' in window ? Notification.permission : 'unsupported'
   const changeSound = (value: string) => {
     const option = reminderSounds.find((item) => item.value === value)
     if (option) onSoundChange(option.value)
@@ -1052,7 +1117,7 @@ function ReminderScreen({ settings, onChange, onToggle, sound, onSoundChange, on
   return <>
     <section className="page-heading"><div><p className="eyebrow">A LITTLE AT A TIME</p><h1>Find your rhythm<span className="heading-period">.</span></h1><p className="heading-subtitle">Gentle reminders, on your terms.</p></div><span className={`status-pill ${settings.enabled ? 'status-on' : ''}`}><span />{settings.enabled ? 'Reminders on' : 'Reminders off'}</span></section>
     <section className="reminder-layout">
-      <article className="reminder-feature"><div className="reminder-art" aria-hidden="true"><span className="reminder-drop"><span className="drop" /></span><span className="art-ripple art-ripple-one" /><span className="art-ripple art-ripple-two" /></div><p className="eyebrow">YOUR DAILY FLOW</p><h2>Make hydration<br />part of the <em>background.</em></h2><p>We’ll send a small nudge during the hours you choose. No noise, just a reminder to pause.</p><button className={`button ${settings.enabled ? 'button-outline' : 'button-primary'}`} onClick={onToggle}>{settings.enabled ? 'Pause reminders' : 'Turn on reminders'} <span aria-hidden="true">{settings.enabled ? 'Ⅱ' : '↗'}</span></button><span className="permission-note">{permission === 'granted' ? 'Browser notifications are allowed' : permission === 'denied' ? 'Notifications are blocked in your browser settings' : permission === 'unsupported' ? 'This browser does not support notifications' : 'Your browser will ask before sending notifications'}</span></article>
+      <article className="reminder-feature"><div className="reminder-art" aria-hidden="true"><span className="reminder-drop"><span className="drop" /></span><span className="art-ripple art-ripple-one" /><span className="art-ripple art-ripple-two" /></div><p className="eyebrow">YOUR DAILY FLOW</p><h2>Make hydration<br />part of the <em>background.</em></h2><p>We’ll send a small nudge during the hours you choose. No noise, just a reminder to pause.</p><button className={`button ${settings.enabled ? 'button-outline' : 'button-primary'}`} onClick={onToggle}>{settings.enabled ? 'Pause reminders' : 'Turn on reminders'} <span aria-hidden="true">{settings.enabled ? 'Ⅱ' : '↗'}</span></button><span className="permission-note">{permission === 'granted' ? (Capacitor.getPlatform() === 'android' ? 'Android notifications are allowed' : 'Browser notifications are allowed') : permission === 'denied' ? (Capacitor.getPlatform() === 'android' ? 'Notifications are blocked in Android app settings' : 'Notifications are blocked in your browser settings') : permission === 'unsupported' ? 'This browser does not support notifications' : (Capacitor.getPlatform() === 'android' ? 'Android will ask before sending notifications' : 'Your browser will ask before sending notifications')}</span></article>
       <article className="surface-card settings-card">
         <p className="eyebrow">REMINDER SETTINGS</p><h2>Set a gentle pace</h2>
         <label className="setting-row"><span><strong>Remind me every</strong><small>Choose a comfortable interval</small></span><SelectField label="Reminder interval" value={String(settings.interval)} onChange={(value) => onChange({ ...settings, interval: Number(value) })} options={[{ value: '60', label: '1 hour' }, { value: '90', label: '90 minutes' }, { value: '120', label: '2 hours' }]} /></label>

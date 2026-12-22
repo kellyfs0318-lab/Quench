@@ -31,3 +31,22 @@ test('editable source template preserves the application style baseline', async 
   assert.match(template, /<div id="root"><\/div>/)
   assert.match(template, /src="\/main\.tsx"/)
 })
+
+
+test('Android background reminder scheduler is native and independent of the WebView timer', async () => {
+  const worker = await readFile(path.join(root, 'android/app/src/main/java/com/senaganlex/quench/notifications/HydrationReminderWorker.java'), 'utf8')
+  const scheduler = await readFile(path.join(root, 'android/app/src/main/java/com/senaganlex/quench/notifications/HydrationReminderScheduler.java'), 'utf8')
+  const plugin = await readFile(path.join(root, 'android/app/src/main/java/com/senaganlex/quench/notifications/HydrationReminderPlugin.java'), 'utf8')
+  const manifest = await readFile(path.join(root, 'android/app/src/main/AndroidManifest.xml'), 'utf8')
+  assert.match(scheduler, /enqueueUniqueWork/)
+  assert.match(scheduler, /ExistingWorkPolicy\.APPEND_OR_REPLACE/)
+  assert.match(scheduler, /KEY_SCHEDULE_VERSION/)
+  assert.match(scheduler, /ExistingWorkPolicy\.REPLACE/)
+  assert.match(worker, /HydrationReminderScheduler\.scheduleNext/)
+  assert.doesNotMatch(manifest, /SCHEDULE_EXACT_ALARM/)
+  assert.match(worker, /NotificationManagerCompat\.from\(context\)\.notify/)
+  assert.match(worker, /checkSelfPermission\(context, Manifest\.permission\.POST_NOTIFICATIONS\)/)
+  assert.match(worker, /isWithinActiveHours/)
+  assert.ok(plugin.includes('@CapacitorPlugin(') && plugin.includes('name = "HydrationReminder"'))
+  assert.match(manifest, /android\.permission\.POST_NOTIFICATIONS/)
+})

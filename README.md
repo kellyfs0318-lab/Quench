@@ -48,7 +48,15 @@ npm run apk:debug
 
 The installable debug APK is generated at `android/app/build/outputs/apk/debug/app-debug.apk`. It can be installed on a connected Android device with `adb install -r android/app/build/outputs/apk/debug/app-debug.apk`.
 
-The APK stores hydration data in the Android app's local WebView storage. It does not synchronize data with the website or other devices. Existing in-app reminders remain dependent on the app running; this packaging change does not add background scheduling.
+The APK stores hydration data in the Android app's local WebView storage. It does not synchronize data with the website or other devices. Android background reminders are scheduled separately by native WorkManager; the in-app reminder dialog and selected preview sound remain active while Quench is open.
+
+## Android background hydration reminders
+
+Android reminders are scheduled with a self-rescheduling chain of native WorkManager one-time jobs, not a JavaScript timer. After each due check, the worker queues the next interval. The operating system can run the worker after the WebView is backgrounded or the activity process is recreated, and WorkManager persists its work across device restarts. Reminder preferences (enabled state, 60/90/120-minute interval, local active hours, and last foreground reminder time) are synchronized to native storage. Disabling reminders cancels the unique scheduled work chain.
+
+On Android 13 and newer, Quench requests the `POST_NOTIFICATIONS` runtime permission when reminders are enabled. Notification delivery uses the `Hydration reminders` notification channel. Users can review or re-enable the channel under Android Settings → Apps → Quench → Notifications.
+
+WorkManager is battery-aware and provides best-effort execution rather than exact-to-the-minute alarms. Android Doze, Battery Saver, OEM background restrictions, and force-stopping the app can defer or stop scheduled work. For prompt delivery, allow Quench notifications and permit background activity in the device's battery/app settings. A force-stopped app must be opened again before Android resumes its scheduled work.
 
 ## Google sign-in configuration
 
