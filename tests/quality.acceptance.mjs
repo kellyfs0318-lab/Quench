@@ -44,6 +44,37 @@ try {
   })
   await page.goto(baseUrl, { waitUntil: 'domcontentloaded' })
   await page.getByRole('heading', { name: /Hello,/ }).waitFor()
+
+  const aquariumMotion = await page.evaluate(() => {
+    const fish = document.querySelector('.aquarium-fish-one')
+    const bubbles = [...document.querySelectorAll('.aquarium-bubble')]
+    const animationDetails = (element) => ({
+      name: getComputedStyle(element).animationName,
+      iterations: element.getAnimations().map((animation) => animation.effect?.getComputedTiming().iterations),
+    })
+    return {
+      fish: animationDetails(fish),
+      bubbles: bubbles.map((bubble) => ({ display: getComputedStyle(bubble).display, ...animationDetails(bubble) })),
+    }
+  })
+  assert.equal(aquariumMotion.fish.name, 'fish-glide', 'decorative fish should animate continuously')
+  assert.ok(aquariumMotion.fish.iterations.includes(Infinity), 'fish animation should repeat indefinitely')
+  assert.equal(aquariumMotion.bubbles.length, 3, 'all aquarium bubbles should be rendered')
+  for (const bubble of aquariumMotion.bubbles) {
+    assert.notEqual(bubble.display, 'none', 'aquarium bubbles should remain visible')
+    assert.equal(bubble.name, 'bubble-rise', 'bubbles should use the rising animation')
+    assert.ok(bubble.iterations.includes(Infinity), 'bubble animation should repeat indefinitely')
+  }
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const reducedAquariumMotion = await page.evaluate(() => ({
+    fish: getComputedStyle(document.querySelector('.aquarium-fish-one')).animationName,
+    bubble: getComputedStyle(document.querySelector('.aquarium-bubble-one')).animationName,
+  }))
+  assert.equal(reducedAquariumMotion.fish, 'none', 'reduced-motion preference must stop fish animation')
+  assert.equal(reducedAquariumMotion.bubble, 'none', 'reduced-motion preference must stop bubble animation')
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  console.log('PASS continuous aquarium fish and bubble animations with reduced-motion support')
+
   await page.addScriptTag({ content: axe.source })
 
   const screens = ['Home', 'Log water', 'Reminders', 'History', 'Settings']
@@ -340,7 +371,7 @@ try {
     buttonTransition: getComputedStyle(document.querySelector('.button')).transition,
     easing: getComputedStyle(document.documentElement).getPropertyValue('--quench-ease-out').trim(),
   }))
-  assert.equal(motionBaseline.decorativeAnimations, 0)
+  assert.equal(motionBaseline.decorativeAnimations, 5, 'all five decorative aquarium elements should remain animated when motion is allowed')
   assert.match(motionBaseline.buttonTransition, /0\.18s/)
   assert.equal(motionBaseline.easing, 'cubic-bezier(0.23, 1, 0.32, 1)')
   await page.emulateMedia({ reducedMotion: 'reduce' })

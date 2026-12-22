@@ -82,10 +82,10 @@
     transform: none;
   }
 
-  /* Ambient aquarium artwork stays atmospheric, never competes with task work. */
-  .aquarium-fish, .aquarium-bubble { animation: none !important; }
-  .aquarium-fish { opacity: 0.055; filter: none; }
-  .aquarium-bubble { display: none; }
+  /* Aquarium fish and bubbles use lightweight, continuous CSS-only motion. */
+  .aquarium-fish-one { opacity: 0.13; }
+  .aquarium-fish-two { opacity: 0.1; }
+  .aquarium-bubble { will-change: translate, opacity; }
 
   .drawer-backdrop, .dialog-backdrop { overscroll-behavior: contain; }
   .mobile-drawer, .reminder-dialog { animation-timing-function: var(--quench-ease-out); }
