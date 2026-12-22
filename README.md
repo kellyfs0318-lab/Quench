@@ -27,6 +27,29 @@ npm audit
 
 `npm run build` performs a production Vite build and publishes the generated `index.html`, hashed assets, service worker, manifest and icon to the repository root. GitHub Pages currently serves the `main` branch root. `index.template.html` is the editable HTML/CSS source; the generated root `index.html` is the deployed build output.
 
+## Android APK
+
+Quench can be packaged as a native Android application with Capacitor. The Android build uses a relative asset base so the app runs from its bundled WebView assets; the GitHub Pages build continues using `/Quench/`.
+
+### Requirements
+
+- Node.js 22.12+ and npm 10+
+- Java 21 (recommended for the Android Gradle build)
+- Android SDK Platform 37 and Android SDK Build-Tools 36.0.0
+
+### Build a debug APK
+
+```bash
+npm ci
+export ANDROID_HOME="/opt/homebrew/share/android-commandlinetools"
+export ANDROID_SDK_ROOT="$ANDROID_HOME"
+npm run apk:debug
+```
+
+The installable debug APK is generated at `android/app/build/outputs/apk/debug/app-debug.apk`. It can be installed on a connected Android device with `adb install -r android/app/build/outputs/apk/debug/app-debug.apk`.
+
+The APK stores hydration data in the Android app's local WebView storage. It does not synchronize data with the website or other devices. Existing in-app reminders remain dependent on the app running; this packaging change does not add background scheduling.
+
 ## Google sign-in configuration
 
 1. Create or select a Google Cloud project.

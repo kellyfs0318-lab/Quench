@@ -14,13 +14,18 @@
     "test:e2e": "node tests/browser.acceptance.mjs",
     "test:e2e:production": "QUENCH_BASE_URL=https://senaganlex.github.io/Quench/ node tests/browser.acceptance.mjs",
     "test:quality": "node tests/quality.acceptance.mjs",
-    "test:quality:production": "QUENCH_BASE_URL=https://senaganlex.github.io/Quench/ node tests/quality.acceptance.mjs"
+    "test:quality:production": "QUENCH_BASE_URL=https://senaganlex.github.io/Quench/ node tests/quality.acceptance.mjs",
+    "build:android": "node scripts/build-android.mjs && cap sync android",
+    "apk:debug": "npm run build:android && cd android && ./gradlew assembleDebug"
   },
   "dependencies": {
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/core": "^9.2.0",
     "react": "18.3.1",
     "react-dom": "18.3.1"
   },
   "devDependencies": {
+    "@capacitor/cli": "^9.2.0",
     "@types/react": "18.3.28",
     "@types/react-dom": "18.3.7",
     "@vitejs/plugin-react": "4.7.0",

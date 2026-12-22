@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { Capacitor } from '@capacitor/core'
 
 type Screen = 'home' | 'intake' | 'reminders' | 'history' | 'settings'
 type Entry = { id: string; amount: number; time: string }
@@ -500,7 +501,7 @@ function App() {
     if (!('Notification' in window) || Notification.permission !== 'granted') return
 
     try {
-      if ('serviceWorker' in navigator && window.isSecureContext) {
+      if (!Capacitor.isNativePlatform() && 'serviceWorker' in navigator && window.isSecureContext) {
         const registration = await navigator.serviceWorker.ready
         if (registration.active) {
           registration.active.postMessage({ type: 'SHOW_HYDRATION_REMINDER' })
@@ -527,7 +528,7 @@ function App() {
     const handleAppInstalled = () => setInstallPrompt(null)
     window.addEventListener('beforeinstallprompt', handleInstallPrompt)
     window.addEventListener('appinstalled', handleAppInstalled)
-    if ('serviceWorker' in navigator && window.isSecureContext) {
+    if (!Capacitor.isNativePlatform() && 'serviceWorker' in navigator && window.isSecureContext) {
       navigator.serviceWorker.register(`${import.meta.env.BASE_URL}service-worker.js`, { updateViaCache: 'none' }).catch((error: unknown) => {
         console.error('The app could not register its offline service worker.', error)
       })
