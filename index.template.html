@@ -39,6 +39,9 @@
     --quench-duration-control: 180ms;
   }
 
+  .account-actions { flex: 0 0 auto; }
+  .signout-button { flex: 0 0 auto; white-space: nowrap; }
+
   /* Keep the existing visual identity; make feedback consistent and specific. */
   button, input, select, textarea, a { -webkit-tap-highlight-color: transparent; }
   button { touch-action: manipulation; }
@@ -86,6 +89,27 @@
 
   .drawer-backdrop, .dialog-backdrop { overscroll-behavior: contain; }
   .mobile-drawer, .reminder-dialog { animation-timing-function: var(--quench-ease-out); }
+  @media (max-width: 420px) {
+    .account-actions { gap: 5px; }
+    .google-account { gap: 6px; padding: 4px 7px 4px 4px; }
+    .google-account .avatar, .google-avatar { width: 28px; height: 28px; flex-basis: 28px; }
+    .google-account-details strong { max-width: 66px; font-size: 10px; }
+    .google-account-details small { display: none; }
+    .signout-button { min-height: 32px; padding: 0 8px; font-size: 9px; white-space: nowrap; }
+    .card-ripples { display: none; }
+  }
+
+  @media (max-width: 380px) {
+    .topbar { padding-right: 12px; padding-left: 12px; }
+    .account-actions { gap: 4px; }
+    .google-account { gap: 5px; padding: 4px 6px 4px 4px; }
+    .google-account .avatar, .google-avatar { width: 26px; height: 26px; flex-basis: 26px; }
+    .google-account-details strong { max-width: 42px; font-size: 9px; }
+    .google-account-details small { display: none; }
+    .signout-button { min-height: 30px; padding: 0 5px; font-size: 9px; }
+    .card-ripples { display: none; }
+  }
+
   @media (hover: hover) and (pointer: fine) {
     .nav-item:hover, .signout-button:hover, .text-button:hover { cursor: pointer; }
   }
