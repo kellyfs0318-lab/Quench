@@ -13,6 +13,11 @@ test('build output includes the React entry and existing Quench metadata', async
   assert.doesNotMatch(html, /<script type="module" src="\/main\.tsx"><\/script>/)
 })
 
+test('PWA shell cache version is advanced for the OAuth configuration release', async () => {
+  const worker = await readFile(path.join(root, 'service-worker.js'), 'utf8')
+  assert.match(worker, /quench-shell-v2/)
+})
+
 test('PWA shell assets are present beside the deployed page', async () => {
   for (const file of ['service-worker.js', 'manifest.webmanifest', 'quench-icon.svg', 'quench-icon-192.png', 'quench-icon-512.png']) {
     await access(path.join(root, file))
@@ -49,4 +54,15 @@ test('Android background reminder scheduler is native and independent of the Web
   assert.match(worker, /isWithinActiveHours/)
   assert.ok(plugin.includes('@CapacitorPlugin(') && plugin.includes('name = "HydrationReminder"'))
   assert.match(manifest, /android\.permission\.POST_NOTIFICATIONS/)
+})
+
+test('Google OAuth client configuration is embedded in static builds without a local env file', async () => {
+  const source = await readFile(path.join(root, 'App.tsx'), 'utf8')
+  const html = await readFile(path.join(root, 'index.html'), 'utf8')
+  const assetPath = html.match(/src="([^"]+assets\/index-[\w-]+\.js)"/)?.[1]
+  assert.ok(assetPath, 'generated HTML must reference the compiled application bundle')
+  const bundle = await readFile(path.join(root, assetPath.replace(/^\/Quench\//, '')), 'utf8')
+  assert.match(source, /const DEFAULT_GOOGLE_CLIENT_ID = '914665042649-ri99af1gonhs0frhr987umko2pfj761l\.apps\.googleusercontent\.com'/)
+  assert.match(bundle, /914665042649-ri99af1gonhs0frhr987umko2pfj761l\.apps\.googleusercontent\.com/)
+  assert.match(bundle, /Google Identity Services|accounts\.google\.com\/gsi\/client/)
 })

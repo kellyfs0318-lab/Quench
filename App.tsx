@@ -9,6 +9,10 @@ type HydrationReminderPlugin = {
 
 const HydrationReminder = registerPlugin<HydrationReminderPlugin>('HydrationReminder')
 
+// Google OAuth client IDs are public application identifiers, not client secrets.
+// Keep the known production client available to static GitHub Pages and Android builds.
+const DEFAULT_GOOGLE_CLIENT_ID = '914665042649-ri99af1gonhs0frhr987umko2pfj761l.apps.googleusercontent.com'
+
 type Screen = 'home' | 'intake' | 'reminders' | 'history' | 'settings'
 type Entry = { id: string; amount: number; time: string }
 type DayLog = { total: number; entries: Entry[] }
@@ -350,7 +354,7 @@ function App() {
   const [rated, setRated] = useState(false)
   const audioContextRef = useRef<AudioContext | null>(null)
   const reminderOpenRef = useRef(false)
-  const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim()
+  const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim() || DEFAULT_GOOGLE_CLIENT_ID
 
   useEffect(() => {
     const overlay = drawerOpen

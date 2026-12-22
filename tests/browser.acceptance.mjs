@@ -172,10 +172,15 @@ try {
   console.log('PASS date rollover after midnight without losing previous-day log')
   await dateContext.close()
 
-  const unexpectedErrors = pageErrors.filter((message) => !message.includes('origin is not allowed for the given client ID') && !message.includes('server responded with a status of 403'))
-  if (!process.env.QUENCH_BASE_URL && pageErrors.length !== unexpectedErrors.length) {
-    console.log('NOTE local preview OAuth origin differs from the configured localhost:5173; production OAuth acceptance runs separately.')
+  const originAuthorizationErrors = pageErrors.filter((message) =>
+    message.includes('origin is not allowed for the given client ID') || message.includes('server responded with a status of 403'),
+  )
+  if (new URL(baseUrl).origin === 'https://kellyfs0318-lab.github.io') {
+    assert.deepEqual(originAuthorizationErrors, [], `Google OAuth rejected the production origin: ${originAuthorizationErrors.join(' | ')}`)
+  } else if (!process.env.QUENCH_BASE_URL && originAuthorizationErrors.length > 0) {
+    console.log('NOTE local preview OAuth origin differs from the configured production origin.')
   }
+  const unexpectedErrors = pageErrors.filter((message) => !originAuthorizationErrors.includes(message))
   assert.deepEqual(unexpectedErrors, [], `unexpected browser console/runtime errors: ${unexpectedErrors.join(' | ')}`)
   console.log('PASS no browser runtime errors')
   await page.screenshot({ path: '/tmp/quench-m7-mobile.png', fullPage: true })

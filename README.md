@@ -60,18 +60,19 @@ WorkManager is battery-aware and provides best-effort execution rather than exac
 
 ## Google sign-in configuration
 
-1. Create or select a Google Cloud project.
-2. Configure the OAuth consent screen.
-3. Create an OAuth 2.0 **Web application** client ID.
-4. Add the deployed origin `https://senaganlex.github.io` and any local development origin used for testing to Authorized JavaScript origins.
-5. Copy `.env.example` to `.env.local` and set `VITE_GOOGLE_CLIENT_ID` to the client ID. The client ID is public configuration; do not put a client secret in this frontend project.
-6. Rebuild and deploy.
+1. Use the existing Google Cloud OAuth 2.0 **Web application** client: `914665042649-ri99af1gonhs0frhr987umko2pfj761l.apps.googleusercontent.com`.
+2. In Google Cloud Console → APIs & Services → Credentials, keep these exact **Authorized JavaScript origins** on that client:
+   - `https://kellyfs0318-lab.github.io` (current deployment)
+   - `https://senaganlex.github.io` (previous deployment)
+   - `http://localhost:5173` (local Vite development, if used)
+3. No redirect URI is required for the current Google Identity Services button/callback integration.
+4. The known public client ID is the built-in fallback for static GitHub Pages and Android APK builds. You may override it with `VITE_GOOGLE_CLIENT_ID` in `.env.local` for a different OAuth client. Never put a client secret in this frontend project.
 
-Google sign-in verifies the returned ID-token signature and claims in the browser before displaying the account. This is not a server-side application session and does not synchronize hydration data. A backend would be required for server-trusted sessions or cross-device account data.
+Google sign-in uses Google Identity Services and validates the returned ID-token signature and claims in the browser before displaying the account. This is a client-side profile convenience, not a server-side application session; it does not synchronize hydration data or authorize access to protected backend resources. A backend would be required for server-trusted sessions or cross-device account data.
 
 ## Reminder and offline behavior
 
-Hydration reminders are scheduled while Quench is open. The service worker displays notifications requested by the running app and caches the app shell and successfully fetched same-origin assets for offline reload. It cannot schedule recurring notifications while the app is closed without a push or scheduling backend.
+On Android, native WorkManager schedules recurring hydration reminders independently of the WebView lifecycle. On the web/PWA, the service worker displays notifications requested by the running page and caches the app shell and successfully fetched same-origin assets for offline reload; browser background delivery remains subject to browser and operating-system lifecycle policies.
 
 ## Project layout
 
