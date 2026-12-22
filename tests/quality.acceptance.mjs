@@ -64,6 +64,43 @@ try {
   assert.deepEqual(accessibilityResults.filter((item) => item.violations.length), [], JSON.stringify(accessibilityResults))
   console.log('PASS axe-core WCAG 2.1 A/AA audit on all five application screens')
 
+  const desktopNavigation = await page.locator('.sidebar .navigation > .nav-item > span:nth-child(2)').allTextContents()
+  assert.deepEqual(desktopNavigation.map((label) => label.trim()),
+    ['Home', 'Log water', 'Reminders', 'History', 'Settings'])
+  await page.setViewportSize({ width: 390, height: 844 })
+  const mobileNavigation = await page.locator('.mobile-nav .navigation > .nav-item > span:nth-child(2)').allTextContents()
+  assert.deepEqual(mobileNavigation.map((label) => label.trim()),
+    ['Home', 'Log water', 'Reminders', 'History'])
+  await page.getByRole('button', { name: 'Open navigation menu' }).click()
+  const drawerNavigation = await page.locator('.mobile-drawer .navigation > .nav-item > span:nth-child(2)').allTextContents()
+  assert.deepEqual(drawerNavigation.map((label) => label.trim()),
+    ['Home', 'Log water', 'Reminders', 'History', 'Settings'])
+  await page.getByRole('button', { name: 'Close navigation menu' }).click()
+  await page.locator('.mobile-nav .nav-item').filter({ hasText: 'Home' }).click()
+  await page.getByRole('button', { name: /Log your first glass/ }).click()
+  await page.getByRole('heading', { name: /Log a glass/ }).waitFor()
+  await page.getByRole('button', { name: /Enter your first amount/ }).click()
+  assert.equal(await page.locator('#custom-amount').evaluate((element) => element === document.activeElement), true)
+  await page.locator('.mobile-nav .nav-item').filter({ hasText: 'History' }).click()
+  assert.equal(await page.getByText('Your week starts with one glass.').count(), 1)
+  await page.getByRole('button', { name: 'Open navigation menu' }).click()
+  await page.locator('.mobile-drawer .nav-item').filter({ hasText: 'Settings' }).click()
+  const controlHeights = await page.locator('.profile-settings select').first().evaluate((element) => ({
+    height: Math.round(element.getBoundingClientRect().height),
+    radius: getComputedStyle(element).borderRadius,
+  }))
+  assert.ok(controlHeights.height >= 40, `form controls should meet the 40px target: ${JSON.stringify(controlHeights)}`)
+  assert.equal(controlHeights.radius, '11px')
+  const unitAlignment = await page.locator('.setting-number').first().evaluate((element) => {
+    const input = element.querySelector('input').getBoundingClientRect()
+    const unit = element.querySelector('small').getBoundingClientRect()
+    return { inputRight: input.right, unitLeft: unit.left, verticalOffset: Math.abs((input.top + input.bottom) / 2 - (unit.top + unit.bottom) / 2) }
+  })
+  assert.ok(unitAlignment.unitLeft >= unitAlignment.inputRight - 1, `unit should remain beside its value: ${JSON.stringify(unitAlignment)}`)
+  assert.ok(unitAlignment.verticalOffset < 4, `unit should be vertically centered: ${JSON.stringify(unitAlignment)}`)
+  console.log('PASS consistent desktop/mobile/drawer navigation, actionable empty states and form control sizing')
+
+  await page.setViewportSize({ width: 1440, height: 1000 })
   const widths = [320, 360, 390, 560, 768, 780, 781, 1024, 1050, 1280, 1440]
   let viewportChecks = 0
   for (const screen of screens) {

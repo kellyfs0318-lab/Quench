@@ -757,20 +757,13 @@ function Brand() {
 
 type NavigationProps = { active: Screen; onChange: (screen: Screen) => void; onShare?: () => void; onRate?: () => void; compact?: boolean }
 function Navigation({ active, onChange, onShare, onRate, compact = false }: NavigationProps) {
-  const items: { id: Screen; label: string; mark: string }[] = compact
-    ? [
-      { id: 'home', label: 'Home', mark: '01' },
-      { id: 'intake', label: 'Log water', mark: '02' },
-      { id: 'reminders', label: 'Reminders', mark: '03' },
-      { id: 'history', label: 'History', mark: '04' },
-    ]
-    : [
-      { id: 'home', label: 'Home', mark: '01' },
-      { id: 'settings', label: 'Settings', mark: '02' },
-      { id: 'intake', label: 'Log water', mark: '03' },
-      { id: 'reminders', label: 'Reminders', mark: '04' },
-      { id: 'history', label: 'History', mark: '05' },
-    ]
+  const items: { id: Screen; label: string; mark: string }[] = [
+    { id: 'home', label: 'Home', mark: '01' },
+    { id: 'intake', label: 'Log water', mark: '02' },
+    { id: 'reminders', label: 'Reminders', mark: '03' },
+    { id: 'history', label: 'History', mark: '04' },
+    ...(!compact ? [{ id: 'settings' as Screen, label: 'Settings', mark: '05' }] : []),
+  ]
   return <nav className={compact ? 'navigation navigation-compact' : 'navigation'} aria-label="Main navigation">
     {items.map((item) => <button key={item.id} className={`nav-item ${active === item.id ? 'nav-active' : ''}`} onClick={() => onChange(item.id)} aria-current={active === item.id ? 'page' : undefined}>
       <span className="nav-mark">{item.mark}</span><span>{item.label}</span><span className="nav-arrow" aria-hidden="true">↗</span>
@@ -808,7 +801,7 @@ function HomeScreen({ name, goal, total, remaining, progress, entries, quickAmou
       </article>
       <article className="recent-card">
         <div className="section-title-row"><div><p className="eyebrow">YOUR RHYTHM</p><h2>Today's sips</h2></div><button className="text-button" onClick={() => onNavigate('intake')}>All entries <span aria-hidden="true">↗</span></button></div>
-        {entries.length ? <div className="entry-list">{entries.slice(0, 3).map((entry) => <EntryRow key={entry.id} entry={entry} />)}</div> : <div className="empty-state"><span className="empty-drop"><span className="drop" /></span><p>Your first sip is waiting.</p><span>Log a glass to start your day.</span></div>}
+        {entries.length ? <div className="entry-list">{entries.slice(0, 3).map((entry) => <EntryRow key={entry.id} entry={entry} />)}</div> : <div className="empty-state"><span className="empty-drop"><span className="drop" /></span><p>Your first sip is waiting.</p><span>Log a glass to start your day.</span><button className="text-button empty-action" onClick={() => onNavigate('intake')}>Log your first glass <span aria-hidden="true">↗</span></button></div>}
       </article>
       <article className="reminder-promo">
         <div className="promo-mark"><span className="drop" /></div><div><p className="eyebrow">A GENTLE NUDGE</p><h2>Let the day remind you.</h2><p>Set a rhythm that feels like yours.</p></div><button aria-label="Open reminder settings" className="round-arrow" onClick={() => onNavigate('reminders')}>↗</button>
@@ -856,7 +849,7 @@ function IntakeScreen({ total, goal, entries, quickAmounts, customAmount, onCust
         <form className="custom-form" onSubmit={handleSubmit}><label className="sr-only" htmlFor="custom-amount">Amount in milliliters</label><input id="custom-amount" type="number" min="1" step="1" placeholder="e.g. 300" value={customAmount} onChange={(event) => onCustomAmount(event.target.value)} required /><span className="unit-label">ml</span><button className="button button-primary" type="submit">Add to today <span aria-hidden="true">＋</span></button></form>
       </article>
       <article className="surface-card intake-history-card"><div className="section-title-row"><div><p className="eyebrow">TODAY SO FAR</p><h2>Your entries</h2></div><span className="entry-count">{entries.length} {entries.length === 1 ? 'glass' : 'glasses'}</span></div>
-        {entries.length ? <div className="entry-list full-entry-list">{entries.map((entry) => <EntryRow key={entry.id} entry={entry} onUpdate={(amount) => onUpdateEntry(entry.id, amount)} onRemove={() => onRemoveEntry(entry.id)} />)}</div> : <div className="empty-state compact-empty"><span className="empty-drop"><span className="drop" /></span><p>No water logged yet.</p><span>Your entries will show up here.</span></div>}
+        {entries.length ? <div className="entry-list full-entry-list">{entries.map((entry) => <EntryRow key={entry.id} entry={entry} onUpdate={(amount) => onUpdateEntry(entry.id, amount)} onRemove={() => onRemoveEntry(entry.id)} />)}</div> : <div className="empty-state compact-empty"><span className="empty-drop"><span className="drop" /></span><p>No water logged yet.</p><span>Your entries will show up here.</span><button className="text-button empty-action" type="button" onClick={() => document.getElementById('custom-amount')?.focus()}>Enter your first amount <span aria-hidden="true">↓</span></button></div>}
       </article>
     </section>
   </>
@@ -991,7 +984,7 @@ function HistoryScreen({ logs, goal }: { logs: Record<string, DayLog>; goal: num
   return <>
     <section className="page-heading"><div><p className="eyebrow">LOOKING BACK</p><h1>Your progress<span className="heading-period">.</span></h1><p className="heading-subtitle">Every small step is worth noticing.</p></div><span className="week-label">LAST 7 DAYS</span></section>
     <section className="history-layout">
-      <article className="surface-card chart-card"><div className="section-title-row"><div><p className="eyebrow">WEEK AT A GLANCE</p><h2>Water, day by day</h2></div><span className="chart-legend"><i /> Daily goal</span></div><div className="chart-area"><div className="chart-guides"><span>{goal.toLocaleString()} ml</span><span>{Math.round(goal / 2).toLocaleString()} ml</span><span>0 ml</span></div><div className="bar-chart">{days.map((day) => <div className="bar-column" key={day.key}><div className="bar-track"><span className="goal-line" /><span className={`bar-fill ${day.total >= goal ? 'bar-met' : ''}`} style={{ height: `${Math.min((day.total / Math.max(goal, 1)) * 100, 100)}%` }} title={`${day.total.toLocaleString()} ml`} /></div><span className="bar-day">{day.label}</span></div>)}</div></div><div className="chart-caption"><span>Keep showing up for yourself.</span><span>{activeDays} active {activeDays === 1 ? 'day' : 'days'} this week</span></div></article>
+      <article className="surface-card chart-card"><div className="section-title-row"><div><p className="eyebrow">WEEK AT A GLANCE</p><h2>Water, day by day</h2></div><span className="chart-legend"><i /> Daily goal</span></div>{activeDays > 0 ? <div className="chart-area"><div className="chart-guides"><span>{goal.toLocaleString()} ml</span><span>{Math.round(goal / 2).toLocaleString()} ml</span><span>0 ml</span></div><div className="bar-chart">{days.map((day) => <div className="bar-column" key={day.key}><div className="bar-track"><span className="goal-line" /><span className={`bar-fill ${day.total >= goal ? 'bar-met' : ''}`} style={{ height: `${Math.min((day.total / Math.max(goal, 1)) * 100, 100)}%` }} title={`${day.total.toLocaleString()} ml`} /></div><span className="bar-day">{day.label}</span></div>)}</div></div> : <div className="history-empty-state"><span className="empty-drop"><span className="drop" /></span><div><strong>Your week starts with one glass.</strong><p>Log some water and your daily progress will appear here.</p></div></div>}<div className="chart-caption"><span>{activeDays > 0 ? 'Keep showing up for yourself.' : 'Your progress is ready when you are.'}</span><span>{activeDays} active {activeDays === 1 ? 'day' : 'days'} this week</span></div></article>
       <section className="stat-grid"><article className="stat-card stat-mint"><p className="eyebrow">DAILY AVERAGE</p><strong>{average.toLocaleString()}<small> ml</small></strong><span>over the last 7 days</span><div className="stat-decoration decoration-wave" /></article><article className="stat-card stat-coral"><p className="eyebrow">GOAL DAYS</p><strong>{goalDays}<small> / 7</small></strong><span>days you met your goal</span><div className="stat-decoration decoration-spark">✳</div></article><article className="stat-card stat-blue"><p className="eyebrow">YOUR BEST DAY</p><strong>{bestDay.toLocaleString()}<small> ml</small></strong><span>your highest intake this week</span><div className="stat-decoration decoration-drop"><span className="drop" /></div></article></section>
       <article className="surface-card history-list-card"><div className="section-title-row"><div><p className="eyebrow">DAILY RECORDS</p><h2>The little details</h2></div><span className="quiet-label">7 DAYS</span></div><div className="daily-records">{[...days].reverse().map((day) => <div className="daily-record" key={day.key}><div className="record-date"><strong>{day.label}</strong><span>{day.dateLabel}</span></div><div className="record-track"><span style={{ width: `${Math.min((day.total / Math.max(goal, 1)) * 100, 100)}%` }} /></div><strong className="record-total">{day.total.toLocaleString()} <small>ml</small></strong><span className={`record-status ${day.total >= goal && day.total > 0 ? 'record-complete' : ''}`}>{day.total >= goal && day.total > 0 ? 'Goal met' : day.total > 0 ? 'In progress' : 'No entries'}</span></div>)}</div></article>
     </section>
