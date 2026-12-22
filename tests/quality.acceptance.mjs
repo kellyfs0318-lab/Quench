@@ -103,6 +103,35 @@ try {
   }))
   assert.ok(controlHeights.height >= 44, `custom select should meet the 44px target: ${JSON.stringify(controlHeights)}`)
   assert.equal(controlHeights.radius, '11px')
+  const desktopProfileDimensions = await page.evaluate(() => {
+    const input = document.querySelector('.profile-settings .setting-row > input')
+    const dropdowns = [...document.querySelectorAll('.profile-settings .setting-row > .quench-select .quench-select-trigger')]
+    const dimensions = (element) => {
+      const rect = element.getBoundingClientRect()
+      return { width: Math.round(rect.width * 10) / 10, height: Math.round(rect.height * 10) / 10 }
+    }
+    return { input: dimensions(input), dropdowns: dropdowns.map(dimensions) }
+  })
+  for (const dropdown of desktopProfileDimensions.dropdowns) {
+    assert.deepEqual(dropdown, desktopProfileDimensions.input,
+      `desktop profile dropdown must exactly match adjacent input dimensions: ${JSON.stringify(desktopProfileDimensions)}`)
+  }
+  await page.setViewportSize({ width: 1024, height: 900 })
+  const tabletProfileDimensions = await page.evaluate(() => {
+    const measure = (element) => {
+      const rect = element.getBoundingClientRect()
+      return { width: Math.round(rect.width * 10) / 10, height: Math.round(rect.height * 10) / 10 }
+    }
+    return {
+      input: measure(document.querySelector('.profile-settings .setting-row > input')),
+      dropdowns: [...document.querySelectorAll('.profile-settings .setting-row > .quench-select .quench-select-trigger')].map(measure),
+    }
+  })
+  for (const dropdown of tabletProfileDimensions.dropdowns) {
+    assert.deepEqual(dropdown, tabletProfileDimensions.input,
+      `tablet profile dropdown must exactly match adjacent input dimensions: ${JSON.stringify(tabletProfileDimensions)}`)
+  }
+  await page.setViewportSize({ width: 1440, height: 1000 })
   const sexSelect = page.getByRole('combobox', { name: 'Sex' })
   await sexSelect.click()
   const desktopMenu = await page.getByRole('listbox', { name: 'Sex' }).evaluate((element) => ({
@@ -124,7 +153,27 @@ try {
   await page.getByRole('option', { name: 'Moderately active' }).click()
   assert.equal(await activitySelect.textContent(), 'Moderately active')
   await page.setViewportSize({ width: 390, height: 844 })
+  const mobileProfileDimensions = await page.evaluate(() => {
+    const input = document.querySelector('.profile-settings .setting-row > input')
+    const dropdowns = [...document.querySelectorAll('.profile-settings .setting-row > .quench-select .quench-select-trigger')]
+    const dimensions = (element) => {
+      const rect = element.getBoundingClientRect()
+      return { width: Math.round(rect.width * 10) / 10, height: Math.round(rect.height * 10) / 10 }
+    }
+    return { input: dimensions(input), dropdowns: dropdowns.map(dimensions) }
+  })
+  for (const dropdown of mobileProfileDimensions.dropdowns) {
+    assert.deepEqual(dropdown, mobileProfileDimensions.input,
+      `mobile profile dropdown must exactly match adjacent input dimensions: ${JSON.stringify(mobileProfileDimensions)}`)
+  }
   await page.locator('.mobile-nav .nav-item').filter({ hasText: 'Reminders' }).click()
+  const reminderControlDimensions = await page.evaluate(() => [...document.querySelectorAll('.setting-row > .quench-select .quench-select-trigger')].map((element) => {
+    const rect = element.getBoundingClientRect()
+    return { width: Math.round(rect.width * 10) / 10, height: Math.round(rect.height * 10) / 10 }
+  }))
+  assert.equal(reminderControlDimensions.length, 2)
+  assert.deepEqual(reminderControlDimensions[0], reminderControlDimensions[1],
+    `reminder dropdowns must share identical dimensions: ${JSON.stringify(reminderControlDimensions)}`)
   await page.getByRole('combobox', { name: 'Reminder interval' }).click()
   const mobileSheet = await page.getByRole('listbox', { name: 'Reminder interval' }).evaluate((element) => ({
     position: getComputedStyle(element).position,
@@ -166,6 +215,17 @@ try {
   await onboardingPage.getByRole('option', { name: 'Female' }).click()
   await onboardingPage.getByRole('combobox', { name: 'Activity level' }).click()
   await onboardingPage.getByRole('option', { name: 'Very active' }).click()
+  const onboardingDimensions = await onboardingPage.locator('.profile-form').evaluate((form) => {
+    const input = form.querySelector('input')
+    const dropdown = form.querySelector('.quench-select-trigger')
+    const measure = (element) => {
+      const rect = element.getBoundingClientRect()
+      return { width: Math.round(rect.width * 10) / 10, height: Math.round(rect.height * 10) / 10 }
+    }
+    return { input: measure(input), dropdown: measure(dropdown) }
+  })
+  assert.deepEqual(onboardingDimensions.dropdown, onboardingDimensions.input,
+    `onboarding dropdown must match its input dimensions: ${JSON.stringify(onboardingDimensions)}`)
   const onboardingValues = await onboardingPage.locator('.profile-form').evaluate((form) => {
     const values = new FormData(form)
     return { sex: values.get('sex'), activity: values.get('activity') }

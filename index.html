@@ -567,6 +567,57 @@
     .quench-select-trigger, .quench-select-chevron { transition: none; }
     .quench-select-panel, .quench-select-backdrop { animation: none !important; }
   }
+
+<style id="quench-unified-control-dimensions">
+  /* Dropdown triggers and their neighboring inputs use the same control box. */
+  .setting-row > .quench-select {
+    width: min(52%, 210px);
+    max-width: 210px;
+    min-width: 0;
+    flex: 0 1 auto;
+  }
+  .setting-row > .quench-select .quench-select-trigger,
+  .profile-settings .setting-row > input,
+  .profile-settings .setting-row > .setting-number {
+    box-sizing: border-box;
+    height: 46px;
+    min-height: 46px;
+  }
+  .profile-settings .setting-row > .quench-select {
+    width: min(52%, 210px);
+    max-width: 210px;
+    min-width: 0;
+    flex: 0 1 auto;
+  }
+  .profile-settings .setting-row > .quench-select .quench-select-trigger {
+    width: 100%;
+    height: 46px;
+    min-height: 46px;
+  }
+  .profile-form .quench-select,
+  .profile-form .quench-select-trigger { width: 100%; }
+  .profile-form input,
+  .profile-form .quench-select-trigger {
+    box-sizing: border-box;
+    height: 46px;
+    min-height: 46px;
+  }
+  @media (max-width: 780px) {
+    .setting-row > .quench-select,
+    .profile-settings .setting-row > .quench-select {
+      width: min(52%, 210px);
+      max-width: 210px;
+      min-width: 0;
+      flex: 0 1 auto;
+    }
+    .setting-row > .quench-select .quench-select-trigger,
+    .profile-settings .setting-row > input,
+    .profile-settings .setting-row > .setting-number,
+    .profile-settings .setting-row > .quench-select .quench-select-trigger {
+      height: 46px;
+      min-height: 46px;
+    }
+  }
 </style>
   <script type="module" crossorigin src="/Quench/assets/index-BFNKo9vZ.js"></script>
 </head>
