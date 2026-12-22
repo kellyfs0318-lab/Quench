@@ -1,5 +1,5 @@
 const CACHE_NAME = 'quench-shell-v1'
-const APP_SHELL = ['./', './index.html', './manifest.webmanifest', './quench-icon.svg']
+const APP_SHELL = ['./', './index.html', './manifest.webmanifest', './quench-icon.svg', './quench-icon-192.png', './quench-icon-512.png']
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

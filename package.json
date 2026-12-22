@@ -1,0 +1,28 @@
+{
+  "name": "quench-hydration-tracker",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "build": "node scripts/build-and-publish.mjs",
+    "build:app": "vite build",
+    "preview": "vite preview",
+    "test": "node --test tests/*.test.mjs",
+    "check": "npm run typecheck && npm run build && npm test",
+    "test:e2e": "node tests/browser.acceptance.mjs"
+  },
+  "dependencies": {
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "18.3.28",
+    "@types/react-dom": "18.3.7",
+    "@vitejs/plugin-react": "4.7.0",
+    "playwright": "^1.56.1",
+    "typescript": "5.8.3",
+    "vite": "^6.4.6"
+  }
+}

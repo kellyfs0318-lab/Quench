@@ -335,9 +335,9 @@ function App() {
     if (!('Notification' in window) || Notification.permission !== 'granted') return
 
     try {
-      if ('serviceWorker' in navigator) {
-        const registration = await navigator.serviceWorker.getRegistration()
-        if (registration?.active) {
+      if ('serviceWorker' in navigator && window.isSecureContext) {
+        const registration = await navigator.serviceWorker.ready
+        if (registration.active) {
           registration.active.postMessage({ type: 'SHOW_HYDRATION_REMINDER' })
           return
         }
