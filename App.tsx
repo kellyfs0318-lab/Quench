@@ -44,6 +44,13 @@ function readStored<T>(key: string, fallback: T): T {
   }
 }
 
+function getNoticeTone(message: string): 'success' | 'warning' | 'error' {
+  const normalized = message.toLowerCase()
+  if (['could not', 'failed', 'failure', 'error'].some((phrase) => normalized.includes(phrase))) return 'error'
+  if (['not available', 'not supported', 'blocked', 'allow notifications', 'allow audio'].some((phrase) => normalized.includes(phrase))) return 'warning'
+  return 'success'
+}
+
 function writeStored(key: string, value: unknown): boolean {
   try {
     window.localStorage.setItem(key, JSON.stringify(value))
@@ -215,6 +222,47 @@ function App() {
   const audioContextRef = useRef<AudioContext | null>(null)
   const reminderOpenRef = useRef(false)
   const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim()
+
+  useEffect(() => {
+    const overlay = drawerOpen
+      ? document.querySelector<HTMLElement>('.mobile-drawer')
+      : document.querySelector<HTMLElement>('.dialog-backdrop [role="dialog"]')
+    if (!overlay || (!drawerOpen && !reminderOpen && !rated)) return
+
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const focusableSelector = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
+    const getFocusable = () => Array.from(overlay.querySelectorAll<HTMLElement>(focusableSelector))
+      .filter((element) => element.getAttribute('aria-hidden') !== 'true')
+    getFocusable()[0]?.focus()
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        if (drawerOpen) setDrawerOpen(false)
+        else if (reminderOpen) dismissReminder()
+        else setRated(false)
+        return
+      }
+      if (event.key !== 'Tab') return
+      const elements = getFocusable()
+      if (!elements.length) return
+      const first = elements[0]
+      const last = elements[elements.length - 1]
+      if (event.shiftKey && (document.activeElement === first || !overlay.contains(document.activeElement))) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && (document.activeElement === last || !overlay.contains(document.activeElement))) {
+        event.preventDefault()
+        first.focus()
+      }
+    }
+
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown)
+      if (previousFocus?.isConnected) previousFocus.focus()
+    }
+  }, [drawerOpen, reminderOpen, rated])
   const storedLastReminderAt = readStored<number>('droplet-last-reminder', Date.now())
   const lastReminderAt = useRef(Number.isFinite(storedLastReminderAt) && storedLastReminderAt > 0 ? storedLastReminderAt : Date.now())
   const today = dayKey(currentDate)
@@ -650,7 +698,7 @@ function App() {
         </main>
       </div>
 
-      <div className={`toast ${notice ? 'toast-visible' : ''}`} role="status">{notice}</div>
+      <div className={`toast ${notice ? `toast-visible toast-${getNoticeTone(notice)}` : ''}`} role={getNoticeTone(notice) === 'error' ? 'alert' : 'status'} aria-live={getNoticeTone(notice) === 'error' ? 'assertive' : 'polite'}>{notice}</div>
       <div className="mobile-nav"><Navigation active={screen} onChange={navigate} compact /></div>
       {drawerOpen && <div className="drawer-backdrop" onClick={() => setDrawerOpen(false)}><aside className="mobile-drawer" aria-label="Navigation drawer" onClick={(event) => event.stopPropagation()}><button className="drawer-close" aria-label="Close navigation menu" onClick={() => setDrawerOpen(false)}>×</button><Brand /><p className="nav-caption">YOUR SPACE</p><Navigation active={screen} onChange={navigate} onShare={sharePage} onRate={() => { setRated(true); setDrawerOpen(false) }} /></aside></div>}
       {reminderOpen && <div className="dialog-backdrop"><section className="reminder-dialog" role="dialog" aria-modal="true" aria-labelledby="hydration-dialog-title"><p className="eyebrow">A GENTLE REMINDER</p><h2 id="hydration-dialog-title">Time to hydrate!</h2><p>Time to hydrate! Take care of your body, be hydrated.</p><form onSubmit={completeReminder}><label htmlFor="reminder-amount">How much did you drink?</label><div className="custom-form"><input id="reminder-amount" type="number" min="1" step="1" value={reminderAmount} onChange={(event) => setReminderAmount(event.target.value)} required /><span className="unit-label">ml</span><button className="button button-primary" type="submit">Mark as Done</button></div></form><button className="button button-outline" onClick={dismissReminder}>Ignore</button></section></div>}
@@ -663,6 +711,7 @@ function GoogleSignInButton({ clientId, onCredential, compact = false }: { clien
   const buttonRef = useRef<HTMLDivElement>(null)
   const onCredentialRef = useRef(onCredential)
   const [loadError, setLoadError] = useState(false)
+  const [loading, setLoading] = useState(Boolean(clientId))
   onCredentialRef.current = onCredential
 
   useEffect(() => {
@@ -670,7 +719,10 @@ function GoogleSignInButton({ clientId, onCredential, compact = false }: { clien
     let cancelled = false
     const container = buttonRef.current
     const showLoadError = () => {
-      if (!cancelled) setLoadError(true)
+      if (!cancelled) {
+        setLoading(false)
+        setLoadError(true)
+      }
     }
     const renderGoogleButton = () => {
       if (cancelled) return
@@ -693,6 +745,7 @@ function GoogleSignInButton({ clientId, onCredential, compact = false }: { clien
         shape: 'pill',
         width: compact ? 170 : 320,
       })
+      setLoading(false)
     }
 
     if (window.google?.accounts.id) {
@@ -724,7 +777,8 @@ function GoogleSignInButton({ clientId, onCredential, compact = false }: { clien
       {clientId ? (
         <>
           <div ref={buttonRef} />
-          {loadError && <p className="google-signin-message" role="status">Google sign-in could not load. Check your connection and try again.</p>}
+          {loading && !loadError && <p className="google-signin-message google-signin-loading" role="status"><span className="loading-spinner" aria-hidden="true" />Loading Google sign-in…</p>}
+          {loadError && <p className="google-signin-message" role="alert">Google sign-in could not load. Check your connection and try again.</p>}
         </>
       ) : <p className="google-signin-message">Google sign-in needs a Google OAuth client ID. See the setup steps in README.</p>}
     </div>
@@ -984,7 +1038,7 @@ function HistoryScreen({ logs, goal }: { logs: Record<string, DayLog>; goal: num
   return <>
     <section className="page-heading"><div><p className="eyebrow">LOOKING BACK</p><h1>Your progress<span className="heading-period">.</span></h1><p className="heading-subtitle">Every small step is worth noticing.</p></div><span className="week-label">LAST 7 DAYS</span></section>
     <section className="history-layout">
-      <article className="surface-card chart-card"><div className="section-title-row"><div><p className="eyebrow">WEEK AT A GLANCE</p><h2>Water, day by day</h2></div><span className="chart-legend"><i /> Daily goal</span></div>{activeDays > 0 ? <div className="chart-area"><div className="chart-guides"><span>{goal.toLocaleString()} ml</span><span>{Math.round(goal / 2).toLocaleString()} ml</span><span>0 ml</span></div><div className="bar-chart">{days.map((day) => <div className="bar-column" key={day.key}><div className="bar-track"><span className="goal-line" /><span className={`bar-fill ${day.total >= goal ? 'bar-met' : ''}`} style={{ height: `${Math.min((day.total / Math.max(goal, 1)) * 100, 100)}%` }} title={`${day.total.toLocaleString()} ml`} /></div><span className="bar-day">{day.label}</span></div>)}</div></div> : <div className="history-empty-state"><span className="empty-drop"><span className="drop" /></span><div><strong>Your week starts with one glass.</strong><p>Log some water and your daily progress will appear here.</p></div></div>}<div className="chart-caption"><span>{activeDays > 0 ? 'Keep showing up for yourself.' : 'Your progress is ready when you are.'}</span><span>{activeDays} active {activeDays === 1 ? 'day' : 'days'} this week</span></div></article>
+      <article className="surface-card chart-card"><div className="section-title-row"><div><p className="eyebrow">WEEK AT A GLANCE</p><h2>Water, day by day</h2></div><span className="chart-legend"><i /> Daily goal</span></div>{activeDays > 0 ? <div className="chart-area"><div className="chart-guides"><span>{goal.toLocaleString()} ml</span><span>{Math.round(goal / 2).toLocaleString()} ml</span><span>0 ml</span></div><div className="bar-chart" role="img" aria-label={`Water intake over the last seven days. ${days.map((day) => `${day.label}: ${day.total.toLocaleString()} milliliters`).join(", ")}. Daily goal: ${goal.toLocaleString()} milliliters.`}>{days.map((day) => <div className="bar-column" key={day.key}><div className="bar-track"><span className="goal-line" /><span className={`bar-fill ${day.total >= goal ? 'bar-met' : ''}`} style={{ height: `${Math.min((day.total / Math.max(goal, 1)) * 100, 100)}%` }} title={`${day.total.toLocaleString()} ml`} /></div><span className="bar-day">{day.label}</span></div>)}</div></div> : <div className="history-empty-state"><span className="empty-drop"><span className="drop" /></span><div><strong>Your week starts with one glass.</strong><p>Log some water and your daily progress will appear here.</p></div></div>}<div className="chart-caption"><span>{activeDays > 0 ? 'Keep showing up for yourself.' : 'Your progress is ready when you are.'}</span><span>{activeDays} active {activeDays === 1 ? 'day' : 'days'} this week</span></div></article>
       <section className="stat-grid"><article className="stat-card stat-mint"><p className="eyebrow">DAILY AVERAGE</p><strong>{average.toLocaleString()}<small> ml</small></strong><span>over the last 7 days</span><div className="stat-decoration decoration-wave" /></article><article className="stat-card stat-coral"><p className="eyebrow">GOAL DAYS</p><strong>{goalDays}<small> / 7</small></strong><span>days you met your goal</span><div className="stat-decoration decoration-spark">✳</div></article><article className="stat-card stat-blue"><p className="eyebrow">YOUR BEST DAY</p><strong>{bestDay.toLocaleString()}<small> ml</small></strong><span>your highest intake this week</span><div className="stat-decoration decoration-drop"><span className="drop" /></div></article></section>
       <article className="surface-card history-list-card"><div className="section-title-row"><div><p className="eyebrow">DAILY RECORDS</p><h2>The little details</h2></div><span className="quiet-label">7 DAYS</span></div><div className="daily-records">{[...days].reverse().map((day) => <div className="daily-record" key={day.key}><div className="record-date"><strong>{day.label}</strong><span>{day.dateLabel}</span></div><div className="record-track"><span style={{ width: `${Math.min((day.total / Math.max(goal, 1)) * 100, 100)}%` }} /></div><strong className="record-total">{day.total.toLocaleString()} <small>ml</small></strong><span className={`record-status ${day.total >= goal && day.total > 0 ? 'record-complete' : ''}`}>{day.total >= goal && day.total > 0 ? 'Goal met' : day.total > 0 ? 'In progress' : 'No entries'}</span></div>)}</div></article>
     </section>

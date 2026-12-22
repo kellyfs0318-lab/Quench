@@ -336,6 +336,176 @@
     .setting-row > select, .setting-number { transition: none; }
   }
 </style>
+<style id="quench-third-pass-interaction-standard">
+  :root {
+    --quench-menu-surface: #fffefa;
+    --quench-menu-border: #dce9e2;
+    --quench-menu-selected: #e5f3ec;
+    --quench-menu-ink: #244b45;
+    --quench-menu-shadow: 0 10px 28px rgba(31, 77, 63, 0.13), 0 2px 6px rgba(31, 77, 63, 0.06);
+  }
+
+  /* Style A: native select controls, visually consistent and OS-picker accessible. */
+  select, .profile-form select, .setting-row > select {
+    min-height: 44px;
+    padding: 0 38px 0 12px;
+    border: 1px solid var(--quench-menu-border);
+    border-radius: 11px;
+    color: var(--quench-menu-ink);
+    background-color: var(--quench-menu-surface);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235b8175' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 12px center;
+    appearance: none;
+    -webkit-appearance: none;
+    font-size: 13px;
+    line-height: 1.3;
+    cursor: pointer;
+    transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
+  }
+  select:hover { border-color: #a9cdb9; background-color: #fff; }
+  select:focus-visible {
+    border-color: #238f80;
+    outline: 2px solid rgba(35, 143, 128, 0.24);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 3px rgba(35, 143, 128, 0.09);
+  }
+  select option { color: var(--quench-menu-ink); background: var(--quench-menu-surface); }
+  .setting-row > select, .profile-settings .setting-row > select {
+    min-height: 44px;
+    padding-right: 36px;
+    padding-left: 11px;
+    border-radius: 11px;
+    font-size: 12px;
+  }
+  .profile-form select { width: 100%; }
+
+  /* Style B: reusable visual contract for contextual action menus when present. */
+  .context-menu, [role="menu"].context-menu {
+    min-width: 184px;
+    padding: 5px;
+    border: 1px solid var(--quench-menu-border);
+    border-radius: 12px;
+    color: var(--quench-menu-ink);
+    background: var(--quench-menu-surface);
+    box-shadow: var(--quench-menu-shadow);
+  }
+  .context-menu [role="menuitem"] {
+    min-height: 40px;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 8px;
+    color: inherit;
+    background: transparent;
+    text-align: left;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .context-menu [role="menuitem"]:hover,
+  .context-menu [role="menuitem"]:focus-visible { background: var(--quench-menu-selected); }
+  .context-menu [role="separator"] { height: 1px; margin: 5px 4px; background: #e8eee9; }
+  .context-menu [role="menuitem"].destructive { color: #a85e50; }
+
+  /* Style D: keep native mobile select pickers so iOS/Android can use their
+     familiar system selection sheet; enlarge the trigger and preserve OS behavior. */
+  @media (max-width: 780px) {
+    select, .profile-form select, .setting-row > select {
+      min-height: 46px;
+      font-size: 14px;
+      touch-action: manipulation;
+    }
+    .setting-row > select, .profile-settings .setting-row > select {
+      min-height: 46px;
+      width: min(48%, 170px);
+      min-width: 118px;
+      font-size: 13px;
+    }
+  }
+
+  /* Consistent tactile feedback and minimum interactive target sizes. */
+  .button, .menu-button, .drawer-close, .round-arrow, .entry-action,
+  .schedule-preset, .sound-preview, .signout-button, .rating-stars button,
+  .text-button, .quick-option, .preset-button {
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+  .button, .menu-button, .drawer-close, .round-arrow, .sound-preview,
+  .signout-button { min-height: 44px; }
+  .menu-button, .drawer-close { min-width: 44px; min-height: 44px; }
+  .entry-action { min-width: 44px; min-height: 40px; padding: 7px 10px; }
+  .schedule-preset { min-height: 44px; }
+  .quick-option { min-height: 88px; }
+  .preset-button { min-height: 96px; }
+  .rating-stars button { min-width: 44px; min-height: 44px; }
+
+  /* Short, purposeful overlay transitions; no persistent motion. */
+  .drawer-backdrop, .dialog-backdrop {
+    animation: quench-overlay-in 150ms ease-out both;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .mobile-drawer { animation: quench-drawer-in 190ms var(--quench-ease-out) both; }
+  .reminder-dialog { animation: quench-dialog-in 170ms var(--quench-ease-out) both; }
+  @keyframes quench-overlay-in { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes quench-drawer-in { from { opacity: .85; transform: translateX(-12px); } to { opacity: 1; transform: translateX(0); } }
+  @keyframes quench-dialog-in { from { opacity: 0; transform: translateY(7px) scale(.99); } to { opacity: 1; transform: translateY(0) scale(1); } }
+
+  /* Status feedback remains legible and non-disruptive. */
+  .toast { z-index: 40; border-width: 1px; border-style: solid; }
+  .toast.toast-visible { animation: quench-toast-in 180ms var(--quench-ease-out) both; }
+  @keyframes quench-toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+  .button:disabled, .entry-action:disabled, .schedule-preset:disabled,
+  .sound-preview:disabled { cursor: not-allowed; opacity: .55; transform: none; }
+  [aria-busy="true"] { cursor: progress; }
+
+  /* Improve chart comparison without altering stored hydration totals. */
+  .chart-card .chart-area { min-height: 190px; }
+  .bar-chart { align-items: end; gap: clamp(8px, 2vw, 18px); }
+  .bar-column { min-width: 0; }
+  .bar-track { min-height: 124px; border-radius: 9px 9px 4px 4px; }
+  .bar-fill { min-height: 2px; border-radius: 7px 7px 3px 3px; }
+  .bar-day { font-size: 10px; font-weight: 600; }
+  .chart-guides { line-height: 1.2; }
+  .goal-line { border-top-style: dashed; border-top-width: 1px; }
+  .chart-legend { display: inline-flex; align-items: center; gap: 7px; }
+  .chart-legend i { width: 15px; border-top: 2px dashed #85ad9b; }
+  .chart-caption { gap: 10px; flex-wrap: wrap; line-height: 1.5; }
+
+  @media (max-width: 360px) {
+    .topbar { gap: 4px; padding-right: 8px; padding-left: 8px; }
+    .google-account { gap: 4px; padding: 3px; }
+    .google-account .avatar, .google-avatar { width: 24px; height: 24px; flex-basis: 24px; }
+    .google-account-details strong { max-width: 30px; font-size: 8px; }
+    .signout-button { min-width: 42px; min-height: 30px; padding: 0 4px; font-size: 8px; }
+  }
+  @media (max-width: 560px) {
+    .entry-action { min-width: 42px; min-height: 42px; }
+    .bar-track { min-height: 112px; }
+    .bar-day { font-size: 9px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .drawer-backdrop, .dialog-backdrop, .mobile-drawer, .reminder-dialog, .toast.toast-visible {
+      animation: none !important;
+    }
+  }
+</style>
+<style id="quench-third-pass-status-feedback">
+  .toast.toast-success { border-color: #cfe7d9; color: #176f60; background: #fffefa; }
+  .toast.toast-warning { border-color: #ead9b7; color: #795c2f; background: #fffaf0; }
+  .toast.toast-error { border-color: #efcfc8; color: #984f43; background: #fff8f6; }
+  .google-signin-loading { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 30px; }
+  .loading-spinner {
+    width: 14px; height: 14px; flex: 0 0 14px;
+    border: 2px solid #d8eae1; border-top-color: #238f80; border-radius: 50%;
+    animation: quench-spinner 700ms linear infinite;
+  }
+  @keyframes quench-spinner { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .loading-spinner { animation: none; border-top-color: #238f80; } }
+</style>
 </head>
   <body>
     <div id="root"></div>

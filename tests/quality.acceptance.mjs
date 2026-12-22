@@ -75,7 +75,12 @@ try {
   const drawerNavigation = await page.locator('.mobile-drawer .navigation > .nav-item > span:nth-child(2)').allTextContents()
   assert.deepEqual(drawerNavigation.map((label) => label.trim()),
     ['Home', 'Log water', 'Reminders', 'History', 'Settings'])
-  await page.getByRole('button', { name: 'Close navigation menu' }).click()
+  assert.equal(await page.locator('.mobile-drawer').evaluate((element) => element.contains(document.activeElement)), true,
+    'opening the navigation drawer should move keyboard focus into it')
+  await page.keyboard.press('Escape')
+  await page.locator('.mobile-drawer').waitFor({ state: 'detached' })
+  assert.equal(await page.getByRole('button', { name: 'Open navigation menu' }).evaluate((element) => element === document.activeElement), true,
+    'closing the navigation drawer should restore focus to its trigger')
   await page.locator('.mobile-nav .nav-item').filter({ hasText: 'Home' }).click()
   await page.getByRole('button', { name: /Log your first glass/ }).click()
   await page.getByRole('heading', { name: /Log a glass/ }).waitFor()
@@ -83,6 +88,12 @@ try {
   assert.equal(await page.locator('#custom-amount').evaluate((element) => element === document.activeElement), true)
   await page.locator('.mobile-nav .nav-item').filter({ hasText: 'History' }).click()
   assert.equal(await page.getByText('Your week starts with one glass.').count(), 1)
+  await page.locator('.mobile-nav .nav-item').filter({ hasText: 'Log water' }).click()
+  await page.locator('#custom-amount').fill('250')
+  await page.getByRole('button', { name: /Add to today/ }).click()
+  await page.locator('.mobile-nav .nav-item').filter({ hasText: 'History' }).click()
+  const chartDescription = await page.getByRole('img', { name: /Water intake over the last seven days/ }).getAttribute('aria-label')
+  assert.match(chartDescription, /250 milliliters/)
   await page.getByRole('button', { name: 'Open navigation menu' }).click()
   await page.locator('.mobile-drawer .nav-item').filter({ hasText: 'Settings' }).click()
   const controlHeights = await page.locator('.profile-settings select').first().evaluate((element) => ({
@@ -91,6 +102,19 @@ try {
   }))
   assert.ok(controlHeights.height >= 40, `form controls should meet the 40px target: ${JSON.stringify(controlHeights)}`)
   assert.equal(controlHeights.radius, '11px')
+  const selectStyle = await page.locator('.profile-settings select').first().evaluate((element) => ({
+    minHeight: Math.round(element.getBoundingClientRect().height),
+    appearance: getComputedStyle(element).appearance,
+    background: getComputedStyle(element).backgroundColor,
+    radius: getComputedStyle(element).borderRadius,
+  }))
+  assert.ok(selectStyle.minHeight >= 44, `select should meet the 44px target: ${JSON.stringify(selectStyle)}`)
+  assert.equal(selectStyle.appearance, 'none')
+  assert.equal(selectStyle.radius, '11px')
+  await page.getByRole('combobox', { name: 'Sex' }).selectOption('female')
+  assert.equal(await page.getByRole('combobox', { name: 'Sex' }).inputValue(), 'female')
+  await page.getByRole('combobox', { name: 'Activity level' }).selectOption('moderate')
+  assert.equal(await page.getByRole('combobox', { name: 'Activity level' }).inputValue(), 'moderate')
   const unitAlignment = await page.locator('.setting-number').first().evaluate((element) => {
     const input = element.querySelector('input').getBoundingClientRect()
     const unit = element.querySelector('small').getBoundingClientRect()
@@ -98,7 +122,13 @@ try {
   })
   assert.ok(unitAlignment.unitLeft >= unitAlignment.inputRight - 1, `unit should remain beside its value: ${JSON.stringify(unitAlignment)}`)
   assert.ok(unitAlignment.verticalOffset < 4, `unit should be vertically centered: ${JSON.stringify(unitAlignment)}`)
-  console.log('PASS consistent desktop/mobile/drawer navigation, actionable empty states and form control sizing')
+  const touchTargets = await page.evaluate(() => [...document.querySelectorAll('.button, .menu-button, .drawer-close, .round-arrow, .entry-action, .schedule-preset, .sound-preview, .signout-button')]
+    .filter((element) => {
+      const rect = element.getBoundingClientRect()
+      return rect.width > 0 && rect.height > 0 && (rect.width < 40 || rect.height < 40)
+    }).map((element) => ({ label: element.getAttribute('aria-label') || element.textContent?.trim(), width: Math.round(element.getBoundingClientRect().width), height: Math.round(element.getBoundingClientRect().height) })) )
+  assert.deepEqual(touchTargets, [], `interactive controls should meet touch target sizing: ${JSON.stringify(touchTargets)}`)
+  console.log('PASS consistent desktop/mobile/drawer navigation, keyboard dismissal and focus restoration, actionable empty states, select controls and touch target sizing')
 
   await page.setViewportSize({ width: 1440, height: 1000 })
   const widths = [320, 360, 390, 560, 768, 780, 781, 1024, 1050, 1280, 1440]
@@ -150,6 +180,31 @@ try {
   assert.ok(reducedMotion.transitionDuration.split(',').every((value) => Number.parseFloat(value) <= 0.01))
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   console.log('PASS purposeful motion, consistent interaction timing and reduced-motion support')
+
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.locator('.sidebar .navigation-extras').getByRole('button', { name: 'Rate this App' }).click()
+  await page.getByRole('dialog', { name: 'Enjoying Quench?' }).waitFor()
+  assert.equal(await page.getByRole('dialog').evaluate((element) => element.contains(document.activeElement)), true,
+    'opening a dialog should move keyboard focus inside it')
+  await page.keyboard.press('Escape')
+  await page.getByRole('dialog').waitFor({ state: 'detached' })
+  console.log('PASS dialog keyboard dismissal and focus management')
+
+  await page.waitForTimeout(2700)
+  const visualScreens = ['Home', 'Log water', 'Reminders', 'History', 'Settings']
+  for (const screen of visualScreens) {
+    await page.locator('.sidebar .nav-item').filter({ hasText: screen }).first().click()
+    await page.screenshot({ path: `/tmp/quench-third-pass-${screen.toLowerCase().replace(/\s+/g, '-')}-desktop.png`, fullPage: true })
+  }
+  await page.setViewportSize({ width: 390, height: 844 })
+  for (const screen of ['Home', 'Log water', 'Reminders', 'History']) {
+    await page.locator('.mobile-nav .nav-item').filter({ hasText: screen }).click()
+    await page.screenshot({ path: `/tmp/quench-third-pass-${screen.toLowerCase().replace(/\s+/g, '-')}-mobile.png`, fullPage: true })
+  }
+  await page.getByRole('button', { name: 'Open navigation menu' }).click()
+  await page.screenshot({ path: '/tmp/quench-third-pass-navigation-drawer-mobile.png', fullPage: true })
+  await page.keyboard.press('Escape')
+  console.log('PASS cross-screen desktop/mobile visual regression capture (10 screens plus drawer)')
 
   const structure = await page.evaluate(() => ({
     mainLandmarks: document.querySelectorAll('main').length,
