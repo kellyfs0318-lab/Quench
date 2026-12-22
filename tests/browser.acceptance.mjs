@@ -4,7 +4,8 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { chromium } from 'playwright'
 
 const root = process.cwd()
-const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--host', '127.0.0.1', '--port', '4176', '--strictPort'], {
+const externalBaseUrl = process.env.QUENCH_BASE_URL
+const server = externalBaseUrl ? null : spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--host', '127.0.0.1', '--port', '4176', '--strictPort'], {
   cwd: root,
   stdio: 'ignore',
 })
@@ -22,8 +23,8 @@ async function waitForServer(url) {
 }
 
 try {
-  const baseUrl = 'http://127.0.0.1:4176/Quench/'
-  await waitForServer(baseUrl)
+  const baseUrl = externalBaseUrl || 'http://127.0.0.1:4176/Quench/'
+  if (server) await waitForServer(baseUrl)
   browser = await chromium.launch({
     headless: true,
     executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
@@ -31,7 +32,7 @@ try {
   })
 
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, serviceWorkers: 'allow' })
-  await context.grantPermissions(['notifications'], { origin: 'http://127.0.0.1:4176' })
+  await context.grantPermissions(['notifications'], { origin: new URL(baseUrl).origin })
   const page = await context.newPage()
   const pageErrors = []
   page.on('pageerror', (error) => pageErrors.push(error.message))
@@ -175,5 +176,5 @@ try {
   console.log('Acceptance screenshot: /tmp/quench-m7-mobile.png')
 } finally {
   if (browser) await browser.close()
-  server.kill('SIGTERM')
+  if (server) server.kill('SIGTERM')
 }

@@ -11,7 +11,8 @@
     "preview": "vite preview",
     "test": "node --test tests/*.test.mjs",
     "check": "npm run typecheck && npm run build && npm test",
-    "test:e2e": "node tests/browser.acceptance.mjs"
+    "test:e2e": "node tests/browser.acceptance.mjs",
+    "test:e2e:production": "QUENCH_BASE_URL=https://senaganlex.github.io/Quench/ node tests/browser.acceptance.mjs"
   },
   "dependencies": {
     "react": "18.3.1",

@@ -18,6 +18,8 @@ npm run dev
 
 ```bash
 npm run check
+npm run test:e2e
+npm run test:e2e:production
 npm audit
 ```
 
