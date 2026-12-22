@@ -20,6 +20,8 @@ npm run dev
 npm run check
 npm run test:e2e
 npm run test:e2e:production
+npm run test:quality
+npm run test:quality:production
 npm audit
 ```
 

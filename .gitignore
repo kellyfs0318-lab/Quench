@@ -4,3 +4,6 @@ dist/
 .env.local
 .env.*.local
 .DS_Store
+
+# Google OAuth downloaded client credentials (never commit)
+client_secret_*.json
