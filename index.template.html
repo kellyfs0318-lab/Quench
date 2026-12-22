@@ -506,6 +506,68 @@
   @keyframes quench-spinner { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { .loading-spinner { animation: none; border-top-color: #238f80; } }
 </style>
+<style id="quench-custom-selection-menus">
+  .quench-select { position: relative; display: block; width: min(100%, 220px); min-width: 140px; z-index: 1; }
+  .quench-select:has(.quench-select-panel) { z-index: 60; }
+  .setting-row:has(.quench-select-panel), .profile-form label:has(.quench-select-panel) { position: relative; z-index: 61; }
+  .quench-select-trigger {
+    width: 100%; min-height: 46px; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 0 13px; border: 1px solid #d5e5dc; border-radius: 11px;
+    color: #244b45; background: #fffefa; font: inherit; font-size: 13px; text-align: left;
+    cursor: pointer; transition: border-color 140ms ease, box-shadow 140ms ease, background 140ms ease;
+  }
+  .quench-select-trigger:hover { border-color: #a9cdb9; background: #fff; }
+  .quench-select-trigger:focus-visible { outline: 2px solid rgba(35,143,128,.3); outline-offset: 2px; border-color: #238f80; }
+  .quench-select-chevron { width: 16px; height: 16px; flex: 0 0 16px; fill: none; stroke: #5b8175; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform 150ms ease; }
+  .quench-select-chevron.is-open { transform: rotate(180deg); }
+  .quench-select-backdrop { display: none; }
+  .quench-select-panel {
+    position: absolute; top: calc(100% + 7px); right: 0; z-index: 62;
+    width: max(100%, 210px); max-height: min(320px, 55vh); overflow-y: auto; overscroll-behavior: contain;
+    padding: 5px; border: 1px solid #dce9e2; border-radius: 13px;
+    background: #fffefa; box-shadow: 0 10px 28px rgba(31,77,63,.13), 0 2px 6px rgba(31,77,63,.06);
+    transform-origin: top right; animation: quench-select-in 140ms ease-out both;
+  }
+  .quench-select-option {
+    width: 100%; min-height: 42px; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 0 11px; border: 0; border-radius: 8px; color: #355d51; background: transparent;
+    font: inherit; font-size: 12px; text-align: left; cursor: pointer;
+  }
+  .quench-select-option:hover, .quench-select-option.is-active { background: #f0f7f2; }
+  .quench-select-option.is-selected { color: #176f60; background: #e5f3ec; font-weight: 650; }
+  .quench-select-option svg { width: 17px; height: 17px; flex: 0 0 17px; fill: none; stroke: #238f80; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+  .quench-select-mobile-heading { display: none; }
+  .profile-form .quench-select { width: 100%; min-width: 0; }
+  .profile-form .quench-select-trigger { min-height: 46px; }
+  .setting-row > .quench-select { width: min(48%, 190px); min-width: 140px; flex: 0 1 190px; }
+  .setting-row > .quench-select .quench-select-panel { width: max(100%, 210px); }
+  @keyframes quench-select-in { from { opacity: 0; transform: translateY(-4px) scale(.99); } to { opacity: 1; transform: translateY(0) scale(1); } }
+  @media (max-width: 780px) {
+    .app-shell:has(.quench-select-panel) > .main-column { position: relative; z-index: 80; }
+    .app-shell:has(.quench-select-panel) .mobile-nav { visibility: hidden; pointer-events: none; }
+    .quench-select { width: 100%; min-width: 0; }
+    .setting-row:has(.quench-select-panel), .profile-form label:has(.quench-select-panel) { z-index: 61; }
+    .setting-row > .quench-select { width: min(48%, 170px); min-width: 118px; flex: 0 1 170px; }
+    .quench-select-trigger { min-height: 48px; font-size: 14px; }
+    .quench-select-backdrop { display: block; position: fixed; inset: 0; z-index: 70; width: 100%; height: 100%; border: 0; background: rgba(29,54,46,.28); animation: quench-overlay-in 150ms ease-out both; }
+    .quench-select-panel {
+      position: fixed; top: auto; right: 0; bottom: 0; left: 0; z-index: 71;
+      width: 100% !important; max-height: min(72dvh, 560px); overflow-y: auto;
+      padding: 8px 16px max(18px, env(safe-area-inset-bottom));
+      border: 1px solid #dce9e2; border-bottom: 0; border-radius: 22px 22px 0 0;
+      box-shadow: 0 -8px 28px rgba(31,77,63,.12); transform-origin: bottom center;
+      animation: quench-sheet-in 190ms cubic-bezier(.2,.75,.25,1) both;
+    }
+    .quench-select-mobile-heading { min-height: 54px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 2px 8px; margin-bottom: 4px; border-bottom: 1px solid #edf1ed; color: #244b45; font-size: 14px; font-weight: 700; }
+    .quench-select-mobile-heading button { width: 40px; height: 40px; border: 0; border-radius: 50%; color: #58776b; background: #f0f6f1; font-size: 24px; line-height: 1; cursor: pointer; }
+    .quench-select-option { min-height: 52px; padding: 0 13px; font-size: 14px; }
+    @keyframes quench-sheet-in { from { opacity: .8; transform: translateY(18px); } to { opacity: 1; transform: translateY(0); } }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .quench-select-trigger, .quench-select-chevron { transition: none; }
+    .quench-select-panel, .quench-select-backdrop { animation: none !important; }
+  }
+</style>
 </head>
   <body>
     <div id="root"></div>

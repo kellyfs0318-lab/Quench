@@ -96,25 +96,55 @@ try {
   assert.match(chartDescription, /250 milliliters/)
   await page.getByRole('button', { name: 'Open navigation menu' }).click()
   await page.locator('.mobile-drawer .nav-item').filter({ hasText: 'Settings' }).click()
-  const controlHeights = await page.locator('.profile-settings select').first().evaluate((element) => ({
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  const controlHeights = await page.locator('.profile-settings .quench-select-trigger').first().evaluate((element) => ({
     height: Math.round(element.getBoundingClientRect().height),
     radius: getComputedStyle(element).borderRadius,
   }))
-  assert.ok(controlHeights.height >= 40, `form controls should meet the 40px target: ${JSON.stringify(controlHeights)}`)
+  assert.ok(controlHeights.height >= 44, `custom select should meet the 44px target: ${JSON.stringify(controlHeights)}`)
   assert.equal(controlHeights.radius, '11px')
-  const selectStyle = await page.locator('.profile-settings select').first().evaluate((element) => ({
-    minHeight: Math.round(element.getBoundingClientRect().height),
-    appearance: getComputedStyle(element).appearance,
-    background: getComputedStyle(element).backgroundColor,
+  const sexSelect = page.getByRole('combobox', { name: 'Sex' })
+  await sexSelect.click()
+  const desktopMenu = await page.getByRole('listbox', { name: 'Sex' }).evaluate((element) => ({
+    position: getComputedStyle(element).position,
     radius: getComputedStyle(element).borderRadius,
+    selected: element.querySelector('[aria-selected="true"]')?.textContent?.trim(),
   }))
-  assert.ok(selectStyle.minHeight >= 44, `select should meet the 44px target: ${JSON.stringify(selectStyle)}`)
-  assert.equal(selectStyle.appearance, 'none')
-  assert.equal(selectStyle.radius, '11px')
-  await page.getByRole('combobox', { name: 'Sex' }).selectOption('female')
-  assert.equal(await page.getByRole('combobox', { name: 'Sex' }).inputValue(), 'female')
-  await page.getByRole('combobox', { name: 'Activity level' }).selectOption('moderate')
-  assert.equal(await page.getByRole('combobox', { name: 'Activity level' }).inputValue(), 'moderate')
+  assert.equal(desktopMenu.position, 'absolute')
+  assert.equal(desktopMenu.selected, 'Prefer not to say')
+  await page.getByRole('option', { name: 'Female' }).click()
+  assert.equal(await sexSelect.textContent(), 'Female')
+  const activitySelect = page.getByRole('combobox', { name: 'Activity level' })
+  await activitySelect.focus()
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Enter')
+  assert.equal(await activitySelect.textContent(), 'Mostly sitting', 'keyboard arrows and Enter should select an option')
+  await activitySelect.click()
+  await page.getByRole('option', { name: 'Moderately active' }).click()
+  assert.equal(await activitySelect.textContent(), 'Moderately active')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.locator('.mobile-nav .nav-item').filter({ hasText: 'Reminders' }).click()
+  await page.getByRole('combobox', { name: 'Reminder interval' }).click()
+  const mobileSheet = await page.getByRole('listbox', { name: 'Reminder interval' }).evaluate((element) => ({
+    position: getComputedStyle(element).position,
+    bottom: getComputedStyle(element).bottom,
+    radius: getComputedStyle(element).borderRadius,
+    optionHeight: Math.round(element.querySelector('[role="option"]').getBoundingClientRect().height),
+    lastOptionBottom: Math.round(element.querySelectorAll('[role="option"]')[element.querySelectorAll('[role="option"]').length - 1].getBoundingClientRect().bottom),
+  }))
+  assert.equal(mobileSheet.position, 'fixed')
+  assert.ok(mobileSheet.optionHeight >= 48, `mobile sheet options should be at least 48px: ${JSON.stringify(mobileSheet)}`)
+  assert.ok(mobileSheet.lastOptionBottom <= 844, `last option should remain visible above the mobile viewport edge: ${JSON.stringify(mobileSheet)}`)
+  assert.equal(await page.locator('.mobile-nav').evaluate((element) => getComputedStyle(element).visibility), 'hidden',
+    'mobile navigation should not cover an open selection sheet')
+  await page.getByRole('button', { name: 'Close selection' }).first().click()
+  await page.getByRole('listbox', { name: 'Reminder interval' }).waitFor({ state: 'detached' })
+  await page.getByRole('combobox', { name: 'Reminder interval' }).click()
+  await page.getByRole('option', { name: '90 minutes' }).click()
+  assert.equal(await page.getByRole('combobox', { name: 'Reminder interval' }).textContent(), '90 minutes')
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.locator('.sidebar .nav-item').filter({ hasText: 'Settings' }).first().click()
   const unitAlignment = await page.locator('.setting-number').first().evaluate((element) => {
     const input = element.querySelector('input').getBoundingClientRect()
     const unit = element.querySelector('small').getBoundingClientRect()
@@ -122,13 +152,27 @@ try {
   })
   assert.ok(unitAlignment.unitLeft >= unitAlignment.inputRight - 1, `unit should remain beside its value: ${JSON.stringify(unitAlignment)}`)
   assert.ok(unitAlignment.verticalOffset < 4, `unit should be vertically centered: ${JSON.stringify(unitAlignment)}`)
-  const touchTargets = await page.evaluate(() => [...document.querySelectorAll('.button, .menu-button, .drawer-close, .round-arrow, .entry-action, .schedule-preset, .sound-preview, .signout-button')]
+  const touchTargets = await page.evaluate(() => [...document.querySelectorAll('.button, .menu-button, .drawer-close, .round-arrow, .entry-action, .schedule-preset, .sound-preview, .signout-button, .quench-select-trigger, .quench-select-option, .quench-select-mobile-heading button')]
     .filter((element) => {
       const rect = element.getBoundingClientRect()
       return rect.width > 0 && rect.height > 0 && (rect.width < 40 || rect.height < 40)
     }).map((element) => ({ label: element.getAttribute('aria-label') || element.textContent?.trim(), width: Math.round(element.getBoundingClientRect().width), height: Math.round(element.getBoundingClientRect().height) })) )
   assert.deepEqual(touchTargets, [], `interactive controls should meet touch target sizing: ${JSON.stringify(touchTargets)}`)
-  console.log('PASS consistent desktop/mobile/drawer navigation, keyboard dismissal and focus restoration, actionable empty states, select controls and touch target sizing')
+  const onboardingContext = await browser.newContext({ viewport: { width: 390, height: 844 } })
+  const onboardingPage = await onboardingContext.newPage()
+  await onboardingPage.goto(baseUrl, { waitUntil: 'domcontentloaded' })
+  await onboardingPage.getByRole('heading', { name: /Make room/ }).waitFor()
+  await onboardingPage.getByRole('combobox', { name: 'Sex' }).click()
+  await onboardingPage.getByRole('option', { name: 'Female' }).click()
+  await onboardingPage.getByRole('combobox', { name: 'Activity level' }).click()
+  await onboardingPage.getByRole('option', { name: 'Very active' }).click()
+  const onboardingValues = await onboardingPage.locator('.profile-form').evaluate((form) => {
+    const values = new FormData(form)
+    return { sex: values.get('sex'), activity: values.get('activity') }
+  })
+  assert.deepEqual(onboardingValues, { sex: 'female', activity: 'high' }, 'custom onboarding selections must remain included in form submission')
+  await onboardingContext.close()
+  console.log('PASS consistent desktop/mobile/drawer navigation, keyboard selection, outside dismissal, onboarding form values, actionable empty states and touch target sizing')
 
   await page.setViewportSize({ width: 1440, height: 1000 })
   const widths = [320, 360, 390, 560, 768, 780, 781, 1024, 1050, 1280, 1440]

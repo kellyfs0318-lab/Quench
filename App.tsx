@@ -189,6 +189,123 @@ async function verifyGoogleCredential(token: string, clientId: string, expectedN
   }
 }
 
+type SelectOption = { value: string; label: string }
+
+function SelectField({
+  label,
+  value,
+  defaultValue,
+  options,
+  onChange,
+  name,
+  className = '',
+}: {
+  label: string
+  value?: string
+  defaultValue?: string
+  options: SelectOption[]
+  onChange: (value: string) => void
+  name?: string
+  className?: string
+}) {
+  const [open, setOpen] = useState(false)
+  const [internalValue, setInternalValue] = useState(defaultValue ?? options[0]?.value ?? '')
+  const currentValue = value ?? internalValue
+  const [activeIndex, setActiveIndex] = useState(() => Math.max(0, options.findIndex((option) => option.value === currentValue)))
+  const rootRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const selected = options.find((option) => option.value === currentValue) ?? options[0]
+
+  useEffect(() => {
+    if (!open) return
+    const closeOutside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !rootRef.current?.contains(event.target)) setOpen(false)
+    }
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        setOpen(false)
+        triggerRef.current?.focus()
+      }
+    }
+    document.addEventListener('pointerdown', closeOutside)
+    document.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('pointerdown', closeOutside)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [open])
+
+  const choose = (option: SelectOption) => {
+    if (value === undefined) setInternalValue(option.value)
+    onChange(option.value)
+    setOpen(false)
+    triggerRef.current?.focus()
+  }
+
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault()
+      if (!open) {
+        setActiveIndex(Math.max(0, options.findIndex((option) => option.value === currentValue)))
+        setOpen(true)
+      } else {
+        setActiveIndex((current) => event.key === 'ArrowDown'
+          ? (current + 1) % options.length
+          : (current - 1 + options.length) % options.length)
+      }
+    } else if (event.key === 'Home' && open) {
+      event.preventDefault()
+      setActiveIndex(0)
+    } else if (event.key === 'End' && open) {
+      event.preventDefault()
+      setActiveIndex(options.length - 1)
+    } else if ((event.key === 'Enter' || event.key === ' ') && open) {
+      event.preventDefault()
+      choose(options[activeIndex])
+    }
+  }
+
+  return <div className={`quench-select ${className}`} ref={rootRef}>
+    {name && <input type="hidden" name={name} value={currentValue} />}
+    <button
+      ref={triggerRef}
+      type="button"
+      className="quench-select-trigger"
+      role="combobox"
+      aria-label={label}
+      aria-haspopup="listbox"
+      aria-expanded={open}
+      aria-controls={`${name || label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-options`}
+      aria-activedescendant={open ? `${name || label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-option-${activeIndex}` : undefined}
+      onClick={() => setOpen((current) => !current)}
+      onKeyDown={handleKeyDown}
+    >
+      <span>{selected?.label ?? 'Choose an option'}</span>
+      <svg className={`quench-select-chevron ${open ? 'is-open' : ''}`} viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+    </button>
+    {open && <>
+      <button className="quench-select-backdrop" type="button" aria-label="Close selection" onClick={() => { setOpen(false); triggerRef.current?.focus() }} />
+      <div className="quench-select-panel" role="listbox" id={`${name || label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-options`} aria-label={label}>
+        <div className="quench-select-mobile-heading"><span>{label}</span><button type="button" aria-label="Close selection" onClick={() => { setOpen(false); triggerRef.current?.focus() }}>×</button></div>
+        {options.map((option, index) => <button
+          key={option.value}
+          type="button"
+          role="option"
+          id={`${name || label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-option-${index}`}
+          aria-selected={option.value === currentValue}
+          className={`quench-select-option ${option.value === currentValue ? 'is-selected' : ''} ${index === activeIndex ? 'is-active' : ''}`}
+          onMouseEnter={() => setActiveIndex(index)}
+          onClick={() => choose(option)}
+        >
+          <span>{option.label}</span>
+          {option.value === currentValue && <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg>}
+        </button>)}
+      </div>
+    </>}
+  </div>
+}
+
 function isReminderHoursPreset(value: unknown): value is ReminderHoursPreset {
   return value === 'anytime' || value === 'daytime' || value === 'custom'
 }
@@ -645,9 +762,9 @@ function App() {
             <label>Your name<input name="name" autoComplete="given-name" placeholder="What should we call you?" required /></label>
             <label>Daily water goal <span className="field-suffix"><input name="goal" type="number" min="250" step="250" defaultValue="2000" required /><span>ml</span></span></label>
             <label>Age <input name="age" type="number" min="1" max="120" placeholder="Optional" /></label>
-            <label>Sex <select name="sex" defaultValue=""><option value="">Prefer not to say</option><option value="female">Female</option><option value="male">Male</option><option value="other">Other</option></select></label>
+            <label>Sex <SelectField name="sex" label="Sex" defaultValue="" onChange={() => {}} options={[{ value: '', label: 'Prefer not to say' }, { value: 'female', label: 'Female' }, { value: 'male', label: 'Male' }, { value: 'other', label: 'Other' }]} /></label>
             <label>Weight <span className="field-suffix"><input name="weight" type="number" min="1" max="500" step="0.1" placeholder="Optional" /><span>kg</span></span></label>
-            <label>Activity level <select name="activity" defaultValue=""><option value="">Choose if you like</option><option value="low">Mostly sitting</option><option value="moderate">Moderately active</option><option value="high">Very active</option></select></label>
+            <label>Activity level <SelectField name="activity" label="Activity level" defaultValue="" onChange={() => {}} options={[{ value: '', label: 'Choose if you like' }, { value: 'low', label: 'Mostly sitting' }, { value: 'moderate', label: 'Moderately active' }, { value: 'high', label: 'Very active' }]} /></label>
             <button className="button button-primary welcome-submit" type="submit">Start my day <span aria-hidden="true">↗</span></button>
           </form>
           <div className="welcome-google">
@@ -937,7 +1054,7 @@ function ReminderScreen({ settings, onChange, onToggle, sound, onSoundChange, on
       <article className="reminder-feature"><div className="reminder-art" aria-hidden="true"><span className="reminder-drop"><span className="drop" /></span><span className="art-ripple art-ripple-one" /><span className="art-ripple art-ripple-two" /></div><p className="eyebrow">YOUR DAILY FLOW</p><h2>Make hydration<br />part of the <em>background.</em></h2><p>We’ll send a small nudge during the hours you choose. No noise, just a reminder to pause.</p><button className={`button ${settings.enabled ? 'button-outline' : 'button-primary'}`} onClick={onToggle}>{settings.enabled ? 'Pause reminders' : 'Turn on reminders'} <span aria-hidden="true">{settings.enabled ? 'Ⅱ' : '↗'}</span></button><span className="permission-note">{permission === 'granted' ? 'Browser notifications are allowed' : permission === 'denied' ? 'Notifications are blocked in your browser settings' : permission === 'unsupported' ? 'This browser does not support notifications' : 'Your browser will ask before sending notifications'}</span></article>
       <article className="surface-card settings-card">
         <p className="eyebrow">REMINDER SETTINGS</p><h2>Set a gentle pace</h2>
-        <label className="setting-row"><span><strong>Remind me every</strong><small>Choose a comfortable interval</small></span><select value={settings.interval} onChange={(event) => onChange({ ...settings, interval: Number(event.target.value) })}><option value={60}>1 hour</option><option value={90}>90 minutes</option><option value={120}>2 hours</option></select></label>
+        <label className="setting-row"><span><strong>Remind me every</strong><small>Choose a comfortable interval</small></span><SelectField label="Reminder interval" value={String(settings.interval)} onChange={(value) => onChange({ ...settings, interval: Number(value) })} options={[{ value: '60', label: '1 hour' }, { value: '90', label: '90 minutes' }, { value: '120', label: '2 hours' }]} /></label>
         <div className="hours-setting">
           <strong>Active hours</strong>
           <div className="schedule-presets" role="group" aria-label="Reminder active hours">
@@ -953,7 +1070,7 @@ function ReminderScreen({ settings, onChange, onToggle, sound, onSoundChange, on
           </div>}
           <p className="local-time-note">Uses your phone’s local time and adjusts automatically if its time zone changes.</p>
         </div>
-        <label className="setting-row"><span><strong>Reminder sound</strong><small>Plays while Quench is open</small></span><select value={sound} onChange={(event) => changeSound(event.target.value)}>{reminderSounds.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
+        <label className="setting-row"><span><strong>Reminder sound</strong><small>Plays while Quench is open</small></span><SelectField label="Reminder sound" value={sound} onChange={changeSound} options={reminderSounds} /></label>
         <div className="settings-footnote sound-note"><span>Browser notification sounds are controlled by your device.</span><button className="sound-preview" type="button" onClick={onPreviewSound} disabled={sound === 'off'}>Preview</button></div>
         <div className="settings-footnote"><span className="tiny-spark">✳</span><span>Reminders stay quiet outside your chosen hours.</span></div>
       </article>
@@ -1006,9 +1123,9 @@ function SettingsScreen({ profile, onChange, reminders, quickAmounts, onQuickAmo
         <p className="eyebrow">PROFILE & DAILY GOAL</p><h2>Your preferences</h2>
         <label className="setting-row"><span><strong>Name</strong><small>How we greet you</small></span><input aria-label="Name" type="text" value={profile.name} onChange={(event) => update('name', event.target.value)} required /></label>
         <label className="setting-row"><span><strong>Age</strong><small>In years (optional)</small></span><input aria-label="Age" type="number" min="1" max="120" value={profile.age || ''} onChange={(event) => update('age', Number(event.target.value))} /></label>
-        <label className="setting-row"><span><strong>Sex</strong><small>Optional profile detail</small></span><select aria-label="Sex" value={profile.sex} onChange={(event) => update('sex', event.target.value)}><option value="">Prefer not to say</option><option value="female">Female</option><option value="male">Male</option><option value="other">Other</option></select></label>
+        <label className="setting-row"><span><strong>Sex</strong><small>Optional profile detail</small></span><SelectField label="Sex" value={profile.sex} onChange={(value) => update('sex', value)} options={[{ value: '', label: 'Prefer not to say' }, { value: 'female', label: 'Female' }, { value: 'male', label: 'Male' }, { value: 'other', label: 'Other' }]} /></label>
         <label className="setting-row"><span><strong>Weight</strong><small>In kilograms (optional)</small></span><input aria-label="Weight in kilograms" type="number" min="1" max="500" step="0.1" value={profile.weight || ''} onChange={(event) => update('weight', Number(event.target.value))} /></label>
-        <label className="setting-row"><span><strong>Activity level</strong><small>Optional profile detail</small></span><select aria-label="Activity level" value={profile.activity} onChange={(event) => update('activity', event.target.value)}><option value="">Choose activity</option><option value="low">Mostly sitting</option><option value="moderate">Moderately active</option><option value="high">Very active</option></select></label>
+        <label className="setting-row"><span><strong>Activity level</strong><small>Optional profile detail</small></span><SelectField label="Activity level" value={profile.activity} onChange={(value) => update('activity', value)} options={[{ value: '', label: 'Choose activity' }, { value: 'low', label: 'Mostly sitting' }, { value: 'moderate', label: 'Moderately active' }, { value: 'high', label: 'Very active' }]} /></label>
         <label className="setting-row"><span><strong>Daily water goal</strong><small>Target amount each day</small></span><span className="setting-number"><input aria-label="Daily water goal in milliliters" type="number" min="250" max="20000" step="250" value={goalDraft} onChange={(event) => setGoalDraft(event.target.value)} onBlur={commitGoal} /><small>ml</small></span></label>
         <button className="button button-primary settings-save" type="submit">Save preferences</button>
       </form>
