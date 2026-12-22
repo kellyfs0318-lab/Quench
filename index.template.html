@@ -31,6 +31,73 @@
   .status-pill.status-on { color: #245b4c; }
   .custom-hours label > span { color: #526b60; }
 </style>
+<style id="quench-design-engineering-polish">
+  :root {
+    --quench-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    --quench-ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+    --quench-duration-fast: 140ms;
+    --quench-duration-control: 180ms;
+  }
+
+  /* Keep the existing visual identity; make feedback consistent and specific. */
+  button, input, select, textarea, a { -webkit-tap-highlight-color: transparent; }
+  button { touch-action: manipulation; }
+  button:focus-visible, input:focus-visible, select:focus-visible,
+  textarea:focus-visible, a:focus-visible {
+    outline: 2px solid #238f80;
+    outline-offset: 3px;
+  }
+
+  .button, .menu-button, .drawer-close, .round-arrow, .entry-action,
+  .schedule-preset, .sound-preview, .rating-stars button {
+    transition-property: color, background-color, border-color, box-shadow, opacity, transform;
+    transition-duration: var(--quench-duration-control);
+    transition-timing-function: var(--quench-ease-out);
+  }
+  .nav-item, .signout-button, .text-button {
+    transition-property: color, background-color, border-color, opacity;
+    transition-duration: var(--quench-duration-fast);
+    transition-timing-function: ease;
+  }
+  .quick-option, .preset-button {
+    transition-property: color, background-color, border-color, box-shadow, transform;
+    transition-duration: var(--quench-duration-control);
+    transition-timing-function: var(--quench-ease-out);
+  }
+  .button:hover, .quick-option:hover, .preset-button:hover { transform: translateY(-1px); }
+  .button:active, .menu-button:active, .drawer-close:active,
+  .round-arrow:active, .entry-action:active, .schedule-preset:active,
+  .sound-preview:active, .rating-stars button:active {
+    transform: scale(0.97);
+    transition-duration: 110ms;
+  }
+  .quick-option:active, .preset-button:active { transform: scale(0.985); }
+  .button:focus-visible:active, .menu-button:focus-visible:active,
+  .drawer-close:focus-visible:active, .round-arrow:focus-visible:active,
+  .entry-action:focus-visible:active, .schedule-preset:focus-visible:active,
+  .sound-preview:focus-visible:active, .rating-stars button:focus-visible:active {
+    transform: none;
+  }
+
+  /* Ambient aquarium artwork stays atmospheric, never competes with task work. */
+  .aquarium-fish, .aquarium-bubble { animation: none !important; }
+  .aquarium-fish { opacity: 0.055; filter: none; }
+  .aquarium-bubble { display: none; }
+
+  .drawer-backdrop, .dialog-backdrop { overscroll-behavior: contain; }
+  .mobile-drawer, .reminder-dialog { animation-timing-function: var(--quench-ease-out); }
+  @media (hover: hover) and (pointer: fine) {
+    .nav-item:hover, .signout-button:hover, .text-button:hover { cursor: pointer; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      scroll-behavior: auto !important;
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+</style>
 </head>
   <body>
     <div id="root"></div>

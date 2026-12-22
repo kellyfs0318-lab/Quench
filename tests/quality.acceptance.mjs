@@ -95,6 +95,25 @@ try {
   assert.equal(focusVisible, true, 'keyboard focus indicator should be visible')
   console.log('PASS visible keyboard focus indicator')
 
+  const motionBaseline = await page.evaluate(() => ({
+    decorativeAnimations: [...document.querySelectorAll('.aquarium-fish, .aquarium-bubble')]
+      .filter((element) => getComputedStyle(element).animationName !== 'none').length,
+    buttonTransition: getComputedStyle(document.querySelector('.button')).transition,
+    easing: getComputedStyle(document.documentElement).getPropertyValue('--quench-ease-out').trim(),
+  }))
+  assert.equal(motionBaseline.decorativeAnimations, 0)
+  assert.match(motionBaseline.buttonTransition, /0\.18s/)
+  assert.equal(motionBaseline.easing, 'cubic-bezier(0.23, 1, 0.32, 1)')
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const reducedMotion = await page.evaluate(() => ({
+    animationDuration: getComputedStyle(document.querySelector('.mobile-drawer') || document.body).animationDuration,
+    transitionDuration: getComputedStyle(document.querySelector('.button')).transitionDuration,
+  }))
+  assert.ok(reducedMotion.animationDuration.split(',').every((value) => Number.parseFloat(value) <= 0.01))
+  assert.ok(reducedMotion.transitionDuration.split(',').every((value) => Number.parseFloat(value) <= 0.01))
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  console.log('PASS purposeful motion, consistent interaction timing and reduced-motion support')
+
   const structure = await page.evaluate(() => ({
     mainLandmarks: document.querySelectorAll('main').length,
     navigationLabels: [...document.querySelectorAll('nav')].every((nav) => Boolean(nav.getAttribute('aria-label'))),
