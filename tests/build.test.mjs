@@ -15,7 +15,7 @@ test('build output includes the React entry and existing Quench metadata', async
 
 test('PWA shell cache version is advanced for the OAuth configuration release', async () => {
   const worker = await readFile(path.join(root, 'service-worker.js'), 'utf8')
-  assert.match(worker, /quench-shell-v2/)
+  assert.match(worker, /quench-shell-v3/)
 })
 
 test('PWA shell assets are present beside the deployed page', async () => {

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Capacitor, registerPlugin } from '@capacitor/core'
+import { verifyGoogleCredential } from './google-auth'
 
 type HydrationReminderPlugin = {
   checkNotificationPermission: () => Promise<{ granted: boolean; enabled: boolean }>
@@ -19,6 +20,8 @@ const NativeGoogleAuth = registerPlugin<GoogleAuthPlugin>('GoogleAuth')
 // Google OAuth client IDs are public application identifiers, not client secrets.
 // Keep the known production client available to static GitHub Pages and Android builds.
 const DEFAULT_GOOGLE_CLIENT_ID = '914665042649-ri99af1gonhs0frhr987umko2pfj761l.apps.googleusercontent.com'
+
+const QUENCH_ANDROID_CLIENT_ID = '914665042649-nkeup1footoha664n1eorfsr1tkufmtq.apps.googleusercontent.com'
 
 type Screen = 'home' | 'intake' | 'reminders' | 'history' | 'settings'
 type Entry = { id: string; amount: number; time: string }
@@ -137,77 +140,6 @@ function normalizeGoogleAccount(value: unknown): GoogleAccount | null {
 }
 
 
-function decodeBase64Url(value: string): Uint8Array {
-  const normalized = value.replace(/-/g, '+').replace(/_/g, '/')
-  const padded = normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '=')
-  return Uint8Array.from(atob(padded), (character) => character.charCodeAt(0))
-}
-
-async function verifyGoogleCredential(token: string, clientId: string, expectedNonce: string): Promise<{
-  name?: string
-  email: string
-  picture?: string
-}> {
-  const parts = token.split('.')
-  if (parts.length !== 3) throw new Error('Google returned an invalid sign-in credential.')
-
-  const header = JSON.parse(new TextDecoder().decode(decodeBase64Url(parts[0]))) as { alg?: unknown; kid?: unknown }
-  const claims = JSON.parse(new TextDecoder().decode(decodeBase64Url(parts[1]))) as {
-    iss?: unknown
-    aud?: unknown
-    azp?: unknown
-    exp?: unknown
-    iat?: unknown
-    nonce?: unknown
-    sub?: unknown
-    email?: unknown
-    email_verified?: unknown
-    name?: unknown
-    picture?: unknown
-  }
-  if (header.alg !== 'RS256' || typeof header.kid !== 'string') {
-    throw new Error('Google returned an unsupported sign-in credential.')
-  }
-
-  const keysResponse = await fetch('https://www.googleapis.com/oauth2/v3/certs', { cache: 'no-cache' })
-  if (!keysResponse.ok) throw new Error('Google sign-in verification is temporarily unavailable.')
-  const keySet = await keysResponse.json() as { keys?: JsonWebKey[] }
-  const matchingKey = keySet.keys?.find((key) => (key as JsonWebKey & { kid?: string }).kid === header.kid)
-  if (!matchingKey) throw new Error('Google sign-in verification key was not found. Please try again.')
-
-  const publicKey = await crypto.subtle.importKey(
-    'jwk',
-    matchingKey,
-    { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
-    false,
-    ['verify'],
-  )
-  const signedContent = new TextEncoder().encode(`${parts[0]}.${parts[1]}`)
-  const signature = decodeBase64Url(parts[2])
-  const signatureValid = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', publicKey, signature, signedContent)
-  if (!signatureValid) throw new Error('Google sign-in credential signature is invalid.')
-
-  const now = Math.floor(Date.now() / 1000)
-  const issuerValid = claims.iss === 'https://accounts.google.com' || claims.iss === 'accounts.google.com'
-  const audienceValid = claims.aud === clientId && (!claims.azp || claims.azp === clientId)
-  if (!issuerValid || !audienceValid || typeof claims.exp !== 'number' || claims.exp <= now
-    || typeof claims.iat !== 'number' || claims.iat > now + 300
-    || typeof claims.sub !== 'string' || !claims.sub
-    || claims.nonce !== expectedNonce) {
-    throw new Error('Google sign-in credential is expired or does not match this sign-in request.')
-  }
-
-  const emailVerified = claims.email_verified === true || claims.email_verified === 'true'
-  if (typeof claims.email !== 'string' || !claims.email || !emailVerified) {
-    throw new Error('Google did not return a verified email address.')
-  }
-
-  return {
-    email: claims.email,
-    ...(typeof claims.name === 'string' && claims.name ? { name: claims.name } : {}),
-    ...(typeof claims.picture === 'string' && /^https:\/\//.test(claims.picture) ? { picture: claims.picture } : {}),
-  }
-}
 
 type SelectOption = { value: string; label: string }
 
@@ -708,28 +640,21 @@ function App() {
   }
 
   const handleGoogleCredential = async (response: GoogleCredentialResponse) => {
-    if (!googleClientId) {
-      setNotice('Google sign-in is not configured for this app.')
-      return
+    if (!googleClientId) throw new Error('Google sign-in is not configured for this app.')
+    if (typeof response.credential !== 'string' || !response.credential.trim() || !response.nonce) {
+      throw new Error('Google returned an incomplete sign-in response. Please try again.')
     }
-
-    try {
-      if (typeof response.credential !== 'string' || !response.credential.trim() || !response.nonce) {
-        throw new Error('Google returned an incomplete sign-in response. Please try again.')
-      }
-      const verifiedIdentity = await verifyGoogleCredential(response.credential, googleClientId, response.nonce)
-      const account: GoogleAccount = {
-        name: verifiedIdentity.name ?? verifiedIdentity.email.split('@')[0],
-        email: verifiedIdentity.email,
-        ...(verifiedIdentity.picture ? { picture: verifiedIdentity.picture } : {}),
-      }
-      setGoogleAccount(account)
-      setProfile((current) => current.name ? current : { ...current, name: account.name })
-      setNotice(`Google account verified: ${account.email}`)
-    } catch (error) {
-      console.error('Google identity verification failed.', error)
-      setNotice(error instanceof Error ? error.message : 'Google sign-in failed. Please try again.')
+    const androidPresenter = Capacitor.getPlatform() === 'android' && googleClientId === DEFAULT_GOOGLE_CLIENT_ID
+      ? QUENCH_ANDROID_CLIENT_ID : undefined
+    const verifiedIdentity = await verifyGoogleCredential(response.credential, googleClientId, response.nonce, androidPresenter)
+    const account: GoogleAccount = {
+      name: verifiedIdentity.name ?? verifiedIdentity.email.split('@')[0],
+      email: verifiedIdentity.email,
+      ...(verifiedIdentity.picture ? { picture: verifiedIdentity.picture } : {}),
     }
+    setGoogleAccount(account)
+    setProfile((current) => current.name ? current : { ...current, name: account.name || 'Google user' })
+    setNotice('Google account verified.')
   }
 
   const signOutFromGoogle = () => {
@@ -904,28 +829,40 @@ function App() {
   )
 }
 
-function GoogleSignInButton({ clientId, onCredential, compact = false }: { clientId?: string; onCredential: (response: GoogleCredentialResponse) => void; compact?: boolean }) {
+function GoogleSignInButton({ clientId, onCredential, compact = false }: { clientId?: string; onCredential: (response: GoogleCredentialResponse) => Promise<void>; compact?: boolean }) {
   const buttonRef = useRef<HTMLDivElement>(null)
   const onCredentialRef = useRef(onCredential)
   const [loadError, setLoadError] = useState(false)
   const [loading, setLoading] = useState(Boolean(clientId))
-  const [nativeError, setNativeError] = useState('')
+  const [authError, setAuthError] = useState('')
+  const [verifying, setVerifying] = useState(false)
   const [nativeBusy, setNativeBusy] = useState(false)
   const isNativeAndroid = Capacitor.getPlatform() === 'android'
   onCredentialRef.current = onCredential
 
+  const completeCredential = async (response: GoogleCredentialResponse) => {
+    setAuthError('')
+    setVerifying(true)
+    try {
+      await onCredentialRef.current(response)
+    } catch (error) {
+      setAuthError(error instanceof Error ? error.message : 'Google account verification failed. Please try again.')
+    } finally {
+      setVerifying(false)
+    }
+  }
+
   const signInNatively = async () => {
     if (!clientId || nativeBusy) return
     setNativeBusy(true)
-    setNativeError('')
+    setAuthError('')
     try {
       const nonceBytes = crypto.getRandomValues(new Uint8Array(32))
       const nonce = Array.from(nonceBytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
       const response = await NativeGoogleAuth.signIn({ serverClientId: clientId, nonce })
-      await onCredentialRef.current({ credential: response.credential, nonce })
+      await completeCredential({ credential: response.credential, nonce })
     } catch (error) {
-      console.error('Native Google sign-in failed.', error)
-      setNativeError(error instanceof Error ? error.message : 'Google sign-in could not be completed. Please try again.')
+      setAuthError(error instanceof Error ? error.message : isRecord(error) && typeof error.message === 'string' ? error.message : 'Google sign-in could not be completed. Please try again.')
     } finally {
       setNativeBusy(false)
     }
@@ -957,7 +894,7 @@ function GoogleSignInButton({ clientId, onCredential, compact = false }: { clien
       identity.initialize({
         client_id: clientId,
         nonce,
-        callback: (response) => onCredentialRef.current({ ...response, nonce }),
+        callback: (response) => { void completeCredential({ ...response, nonce }) },
       })
       identity.renderButton(container, {
         theme: 'outline',
@@ -997,9 +934,9 @@ function GoogleSignInButton({ clientId, onCredential, compact = false }: { clien
     return (
       <div className={`google-signin ${compact ? 'google-signin-compact' : ''}`}>
         <button className="button button-outline native-google-signin" type="button" onClick={() => void signInNatively()} disabled={!clientId || nativeBusy}>
-          <span aria-hidden="true">G</span> {nativeBusy ? 'Connecting to Google…' : 'Sign in with Google'}
+          <span aria-hidden="true">G</span> {verifying ? 'Verifying your account…' : nativeBusy ? 'Connecting to Google…' : 'Sign in with Google'}
         </button>
-        {nativeError && <p className="google-signin-message" role="alert">{nativeError}</p>}
+        {authError && <p className="google-signin-message" role="alert">{authError}</p>}
       </div>
     )
   }
@@ -1010,6 +947,8 @@ function GoogleSignInButton({ clientId, onCredential, compact = false }: { clien
         <>
           <div ref={buttonRef} />
           {loading && !loadError && <p className="google-signin-message google-signin-loading" role="status"><span className="loading-spinner" aria-hidden="true" />Loading Google sign-in…</p>}
+          {verifying && <p className="google-signin-message" role="status">Verifying your Google account…</p>}
+          {authError && <p className="google-signin-message" role="alert">{authError}</p>}
           {loadError && <p className="google-signin-message" role="alert">Google sign-in could not load. Check your connection and try again.</p>}
         </>
       ) : <p className="google-signin-message">Google sign-in needs a Google OAuth client ID. See the setup steps in README.</p>}
