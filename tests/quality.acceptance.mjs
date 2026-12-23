@@ -215,7 +215,7 @@ try {
     radius: getComputedStyle(element).borderRadius,
     selected: element.querySelector('[aria-selected="true"]')?.textContent?.trim(),
   }))
-  assert.equal(desktopMenu.position, 'absolute')
+  assert.equal(desktopMenu.position, 'fixed')
   assert.equal(desktopMenu.selected, 'Prefer not to say')
   await page.getByRole('option', { name: 'Female' }).click()
   assert.equal(await sexSelect.textContent(), 'Female')
@@ -251,19 +251,27 @@ try {
   assert.deepEqual(reminderControlDimensions[0], reminderControlDimensions[1],
     `reminder dropdowns must share identical dimensions: ${JSON.stringify(reminderControlDimensions)}`)
   await page.getByRole('combobox', { name: 'Reminder interval' }).click()
-  const mobileSheet = await page.getByRole('listbox', { name: 'Reminder interval' }).evaluate((element) => ({
-    position: getComputedStyle(element).position,
-    bottom: getComputedStyle(element).bottom,
-    radius: getComputedStyle(element).borderRadius,
-    optionHeight: Math.round(element.querySelector('[role="option"]').getBoundingClientRect().height),
-    lastOptionBottom: Math.round(element.querySelectorAll('[role="option"]')[element.querySelectorAll('[role="option"]').length - 1].getBoundingClientRect().bottom),
-  }))
-  assert.equal(mobileSheet.position, 'fixed')
-  assert.ok(mobileSheet.optionHeight >= 48, `mobile sheet options should be at least 48px: ${JSON.stringify(mobileSheet)}`)
-  assert.ok(mobileSheet.lastOptionBottom <= 844, `last option should remain visible above the mobile viewport edge: ${JSON.stringify(mobileSheet)}`)
-  assert.equal(await page.locator('.mobile-nav').evaluate((element) => getComputedStyle(element).visibility), 'hidden',
-    'mobile navigation should not cover an open selection sheet')
-  await page.getByRole('button', { name: 'Close selection' }).first().click()
+  const mobileMenu = await page.getByRole('listbox', { name: 'Reminder interval' }).evaluate((element) => {
+    const menu = element.getBoundingClientRect()
+    const trigger = document.querySelector('[aria-label="Reminder interval"]').getBoundingClientRect()
+    const nav = document.querySelector('.mobile-nav').getBoundingClientRect()
+    return { position: getComputedStyle(element).position, top: menu.top, bottom: menu.bottom,
+      left: menu.left, right: menu.right, triggerTop: trigger.top, triggerBottom: trigger.bottom,
+      triggerRight: trigger.right, navTop: nav.top,
+      optionHeight: Math.round(element.querySelector('[role="option"]').getBoundingClientRect().height),
+      backdrop: Boolean(document.querySelector('.quench-select-backdrop')) }
+  })
+  assert.equal(mobileMenu.position, 'fixed')
+  assert.ok(mobileMenu.optionHeight >= 48)
+  assert.equal(mobileMenu.backdrop, false, 'selection must not dim the page')
+  assert.ok(mobileMenu.top >= 0 && mobileMenu.bottom <= mobileMenu.navTop, JSON.stringify(mobileMenu))
+  assert.ok(Math.abs(mobileMenu.right - mobileMenu.triggerRight) <= 8, JSON.stringify(mobileMenu))
+  assert.ok(Math.abs(mobileMenu.top - mobileMenu.triggerBottom - 6) <= 2 || Math.abs(mobileMenu.triggerTop - mobileMenu.bottom - 6) <= 2, JSON.stringify(mobileMenu))
+  assert.equal(await page.locator('.mobile-nav').evaluate((element) => getComputedStyle(element).visibility), 'visible')
+  await page.keyboard.press('Escape')
+  await page.getByRole('listbox', { name: 'Reminder interval' }).waitFor({ state: 'detached' })
+  await page.getByRole('combobox', { name: 'Reminder interval' }).click()
+  await page.locator('.mobile-nav .nav-item').filter({ hasText: 'Reminders' }).click()
   await page.getByRole('listbox', { name: 'Reminder interval' }).waitFor({ state: 'detached' })
   await page.getByRole('combobox', { name: 'Reminder interval' }).click()
   await page.getByRole('option', { name: '90 minutes' }).click()
@@ -298,6 +306,18 @@ try {
   await onboardingPage.locator('.welcome-page').evaluate((element) => { element.scrollTop = element.scrollHeight })
   await onboardingPage.getByRole('button', { name: /Start my day/ }).waitFor({ state: 'visible' })
   await onboardingPage.getByRole('combobox', { name: 'Sex' }).click()
+  const welcomeMenu = await onboardingPage.getByRole('listbox', { name: 'Sex' }).evaluate((element) => {
+    const menu = element.getBoundingClientRect()
+    const trigger = document.querySelector('[aria-label="Sex"]').getBoundingClientRect()
+    return { top: menu.top, bottom: menu.bottom, left: menu.left, right: menu.right, width: menu.width,
+      triggerWidth: trigger.width, anchorTop: trigger.top, anchorBottom: trigger.bottom,
+      backdrop: Boolean(document.querySelector('.quench-select-backdrop')) }
+  })
+  assert.equal(welcomeMenu.backdrop, false)
+  assert.ok(welcomeMenu.top >= 0 && welcomeMenu.bottom <= 568 && welcomeMenu.left >= 0 && welcomeMenu.right <= 320, JSON.stringify(welcomeMenu))
+  assert.ok(Math.abs(welcomeMenu.width - welcomeMenu.triggerWidth) <= 1, JSON.stringify(welcomeMenu))
+  assert.ok(Math.abs(welcomeMenu.top - welcomeMenu.anchorBottom - 6) <= 2 || Math.abs(welcomeMenu.anchorTop - welcomeMenu.bottom - 6) <= 2)
+  await onboardingPage.screenshot({ path: '/tmp/quench-v16-dropdown.png' })
   await onboardingPage.getByRole('option', { name: 'Female' }).click()
   await onboardingPage.getByRole('combobox', { name: 'Activity level' }).click()
   await onboardingPage.getByRole('option', { name: 'Very active' }).click()

@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Capacitor, registerPlugin } from '@capacitor/core'
+import { createPortal } from 'react-dom'
 import { verifyGoogleCredential } from './google-auth'
 
 type HydrationReminderPlugin = {
@@ -166,18 +167,19 @@ function SelectField({
   const [activeIndex, setActiveIndex] = useState(() => Math.max(0, options.findIndex((option) => option.value === currentValue)))
   const rootRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
   const selected = options.find((option) => option.value === currentValue) ?? options[0]
 
   useEffect(() => {
     if (!open) return
     const closeOutside = (event: PointerEvent) => {
-      if (event.target instanceof Node && !rootRef.current?.contains(event.target)) setOpen(false)
+      if (event.target instanceof Node && !rootRef.current?.contains(event.target) && !panelRef.current?.contains(event.target)) setOpen(false)
     }
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault()
         setOpen(false)
-        triggerRef.current?.focus()
+        triggerRef.current?.focus({ preventScroll: true })
       }
     }
     document.addEventListener('pointerdown', closeOutside)
@@ -188,15 +190,84 @@ function SelectField({
     }
   }, [open])
 
+  useLayoutEffect(() => {
+    if (!open) return
+    const positionMenu = () => {
+      const trigger = triggerRef.current
+      const panel = panelRef.current
+      if (!trigger || !panel) return
+      const rect = trigger.getBoundingClientRect()
+      const viewport = window.visualViewport
+      const viewportLeft = viewport?.offsetLeft ?? 0
+      const viewportTop = viewport?.offsetTop ?? 0
+      const viewportWidth = viewport?.width ?? window.innerWidth
+      const viewportHeight = viewport?.height ?? window.innerHeight
+      const margin = 8
+      const gap = 6
+      let bottom = viewportTop + viewportHeight - margin
+      const navigation = document.querySelector<HTMLElement>('.mobile-nav')
+      if (navigation && getComputedStyle(navigation).display !== 'none') {
+        bottom = Math.min(bottom, navigation.getBoundingClientRect().top - margin)
+      }
+      const top = viewportTop + margin
+      if (rect.bottom < top || rect.top > bottom) {
+        setOpen(false)
+        return
+      }
+      const width = Math.min(Math.max(rect.width, 180), viewportWidth - margin * 2)
+      const left = Math.max(viewportLeft + margin, Math.min(rect.right - width, viewportLeft + viewportWidth - margin - width))
+      panel.style.width = `${width}px`
+      panel.style.maxHeight = '320px'
+      const naturalHeight = Math.min(panel.scrollHeight + 2, 320)
+      const below = Math.max(0, bottom - rect.bottom - gap)
+      const above = Math.max(0, rect.top - gap - top)
+      const opensAbove = below < naturalHeight && above > below
+      const available = opensAbove ? above : below
+      const height = Math.min(naturalHeight, available)
+      panel.style.maxHeight = `${height}px`
+      panel.style.left = `${left}px`
+      panel.style.top = `${opensAbove ? rect.top - gap - height : rect.bottom + gap}px`
+      panel.dataset.placement = opensAbove ? 'above' : 'below'
+      panel.style.visibility = 'visible'
+    }
+    const handleScroll = (event: Event) => {
+      if (event.target !== panelRef.current) positionMenu()
+    }
+    positionMenu()
+    window.addEventListener('resize', positionMenu)
+    window.addEventListener('scroll', handleScroll, true)
+    window.visualViewport?.addEventListener('resize', positionMenu)
+    window.visualViewport?.addEventListener('scroll', positionMenu)
+    return () => {
+      window.removeEventListener('resize', positionMenu)
+      window.removeEventListener('scroll', handleScroll, true)
+      window.visualViewport?.removeEventListener('resize', positionMenu)
+      window.visualViewport?.removeEventListener('scroll', positionMenu)
+    }
+  }, [open, options.length])
+
+  useEffect(() => {
+    if (!open || !panelRef.current) return
+    const panel = panelRef.current
+    const active = panel.querySelector<HTMLElement>('.is-active')
+    if (!active) return
+    if (active.offsetTop < panel.scrollTop) panel.scrollTop = active.offsetTop
+    if (active.offsetTop + active.offsetHeight > panel.scrollTop + panel.clientHeight) {
+      panel.scrollTop = active.offsetTop + active.offsetHeight - panel.clientHeight
+    }
+  }, [open, activeIndex])
+
   const choose = (option: SelectOption) => {
     if (value === undefined) setInternalValue(option.value)
     onChange(option.value)
     setOpen(false)
-    triggerRef.current?.focus()
+    triggerRef.current?.focus({ preventScroll: true })
   }
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    if (event.key === 'Tab' && open) {
+      setOpen(false)
+    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault()
       if (!open) {
         setActiveIndex(Math.max(0, options.findIndex((option) => option.value === currentValue)))
@@ -230,19 +301,21 @@ function SelectField({
       aria-expanded={open}
       aria-controls={`${name || label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-options`}
       aria-activedescendant={open ? `${name || label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-option-${activeIndex}` : undefined}
-      onClick={() => setOpen((current) => !current)}
+      onClick={() => {
+        if (!open) setActiveIndex(Math.max(0, options.findIndex((option) => option.value === currentValue)))
+        setOpen((current) => !current)
+      }}
       onKeyDown={handleKeyDown}
     >
       <span>{selected?.label ?? 'Choose an option'}</span>
       <svg className={`quench-select-chevron ${open ? 'is-open' : ''}`} viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
     </button>
-    {open && <>
-      <button className="quench-select-backdrop" type="button" aria-label="Close selection" onClick={() => { setOpen(false); triggerRef.current?.focus() }} />
-      <div className="quench-select-panel" role="listbox" id={`${name || label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-options`} aria-label={label}>
-        <div className="quench-select-mobile-heading"><span>{label}</span><button type="button" aria-label="Close selection" onClick={() => { setOpen(false); triggerRef.current?.focus() }}>×</button></div>
+    {open && createPortal(
+      <div ref={panelRef} className="quench-select-panel" role="listbox" id={`${name || label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-options`} aria-label={label} style={{ visibility: 'hidden' }}>
         {options.map((option, index) => <button
           key={option.value}
           type="button"
+          tabIndex={-1}
           role="option"
           id={`${name || label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-option-${index}`}
           aria-selected={option.value === currentValue}
@@ -253,8 +326,8 @@ function SelectField({
           <span>{option.label}</span>
           {option.value === currentValue && <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg>}
         </button>)}
-      </div>
-    </>}
+      </div>, document.body
+    )}
   </div>
 }
 
@@ -901,7 +974,7 @@ function GoogleSignInButton({ clientId, onCredential, compact = false }: { clien
         size: 'large',
         text: 'signin_with',
         shape: 'pill',
-        width: compact ? 170 : 320,
+        width: Math.min(compact ? 170 : 320, container.parentElement?.clientWidth || 320),
       })
       setLoading(false)
     }
