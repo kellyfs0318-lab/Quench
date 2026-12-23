@@ -11,7 +11,7 @@ import androidx.credentials.exceptions.ClearCredentialException;
 import androidx.credentials.exceptions.GetCredentialCancellationException;
 import androidx.credentials.exceptions.GetCredentialException;
 import androidx.credentials.exceptions.NoCredentialException;
-import com.google.android.libraries.identity.googleid.GetGoogleIdOption;
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption;
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -33,9 +33,7 @@ public class GoogleAuthPlugin extends Plugin {
             return;
         }
 
-        GetGoogleIdOption googleOption = new GetGoogleIdOption.Builder()
-            .setFilterByAuthorizedAccounts(false)
-            .setServerClientId(serverClientId)
+        GetSignInWithGoogleOption googleOption = new GetSignInWithGoogleOption.Builder(serverClientId)
             .setNonce(nonce)
             .build();
         GetCredentialRequest request = new GetCredentialRequest.Builder()
@@ -68,7 +66,7 @@ public class GoogleAuthPlugin extends Plugin {
                 @Override
                 public void onError(GetCredentialException exception) {
                     String message = exception instanceof NoCredentialException
-                        ? "No Google account is available on this device. Add a Google account or try another sign-in method."
+                        ? "Google could not provide a sign-in credential. Check your Google account, Play Services and Android OAuth registration."
                         : exception instanceof GetCredentialCancellationException
                             ? "Google sign-in was cancelled."
                             : "Google sign-in could not be completed. Check the Android OAuth configuration and try again.";
